@@ -304,7 +304,7 @@ Nothing changes in the app that creates the jobs, and nothing is written to its 
 
 What it cannot do:
 
-- **Very fast jobs.** A job that is added, run and removed before the dashboard reads it is still counted, but has no field value. Measured on a local Redis with 500 jobs each: none lost at 10 ms per job, 2 lost at 2 ms, 147 lost for jobs that do no work at all. A slower link to Redis moves that limit up. The page says how many jobs have no value.
+- **Very fast jobs.** A job that is added, run and removed before the dashboard reads it is still counted, but has no field value. A job that fails stays in Redis, so failed jobs get their fields even then. Measured on a local Redis with 500 jobs each: none lost at 10 ms per job, 2 lost at 2 ms, 147 lost for jobs that do no work at all. The distance to Redis sets the limit: with the dashboard on a laptop and Redis in another region, jobs that were deleted 16 to 130 ms after they started were almost all missed, while queues that keep finished jobs for a while lost none. If that is your case, run the dashboard near Redis, or keep finished jobs briefly in the app (`removeOnComplete: { age: 60 }`). The page says how many jobs have no value.
 - **While the dashboard is off.** BullMQ keeps about the last 10,000 events per queue. After a short stop the dashboard catches up; after a long stop on a busy queue some jobs are missed, and the page says so.
 - **Size.** At most 200,000 records per queue (`JOB_HISTORY_MAX_ROWS`), oldest deleted first. It is built for small and medium queues, not for hundreds of jobs a second.
 - **Fields are saved from the moment you pick them.** Older records keep what was picked then.

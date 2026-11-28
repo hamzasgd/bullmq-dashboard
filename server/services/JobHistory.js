@@ -70,6 +70,8 @@ const rowUpdate = db.prepare(`
     WHERE id = @id
 `);
 
+const rowFields = db.prepare('UPDATE job_history SET fields = ?, name = COALESCE(name, ?) WHERE id = ?');
+
 class JobHistory {
     constructor() {
         this.timer = null;
@@ -145,12 +147,17 @@ class JobHistory {
                 const result = await follower.client.xread('COUNT', BATCH, 'BLOCK', BLOCK_MS, 'STREAMS', ...keys, ...ids);
                 if (follower.stopped) break;
                 const now = Date.now();
-                for (const [key, entries] of result || []) {
-                    const i = keys.indexOf(key);
-                    if (i < 0 || entries.length === 0) continue;
-                    const target = targets[i];
-                    await this.saveEvents(redis, connectionId, target.queueName, prefix, target.profile, parseHistoryEvents(entries));
-                    cursorPut.run({ connection_id: connectionId, queue_name: target.queueName,
+                // Read the jobs of every queue at the same time. One after the
+                // other would cost one round trip per queue, and on a remote
+                // Redis the later queues' jobs would be gone before their turn.
+                const batches = (result || [])
+                    .map(([key, entries]) => ({ i: keys.indexOf(key), entries }))
+                    .filter((b) => b.i >= 0 && b.entries.length > 0);
+                await Promise.all(batches.map((b) => this.saveEvents(
+                    redis, connectionId, targets[b.i].queueName, prefix, targets[b.i].profile, parseHistoryEvents(b.entries),
+                )));
+                for (const { i, entries } of batches) {
+                    cursorPut.run({ connection_id: connectionId, queue_name: targets[i].queueName,
                         last_id: entries[entries.length - 1][0], started_at: cursors[i]?.started_at ?? now,
                         gap_at: cursors[i]?.gap_at ?? null, last_error: null, updated_at: now });
                 }
@@ -286,7 +293,10 @@ class JobHistory {
         for (const change of changes) {
             const row = change.fresh ? undefined : rowGet.get(connectionId, queueName, change.jobId);
             existing.set(change.jobId, row);
-            if (change.fresh || !row) toRead.push(change.jobId);
+            // A failed job stays in Redis, so a row that missed its fields
+            // (the job ran faster than we could read it) gets a second chance.
+            const retryRead = row && row.fields === null && change.status === 'failed';
+            if (change.fresh || !row || retryRead) toRead.push(change.jobId);
         }
         const loaded = new Map();
         if (toRead.length) {
@@ -315,6 +325,8 @@ class JobHistory {
                         reason: change.reason ?? null,
                         attempts: change.attempts,
                     });
+                    const late = row.fields === null ? loaded.get(change.jobId) : null;
+                    if (late) rowFields.run(JSON.stringify(pickFields(late.data, profile.columns)), late.name, row.id);
                     continue;
                 }
                 const job = loaded.get(change.jobId);

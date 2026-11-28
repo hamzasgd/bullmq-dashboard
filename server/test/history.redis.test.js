@@ -137,6 +137,26 @@ test('history: a job that vanished before it was read is counted, with no value'
     assert.equal(missing[0].name, 'send-invoice', 'the name still comes from the event');
 });
 
+test('history: a failed job that was missed gets its fields when the failure arrives', async (t) => {
+    if (!available) return t.skip('Redis not reachable');
+    // Added and failed before the recorder looked: the "added" batch finds
+    // the job, so force the miss by recording it with no fields first.
+    const job = await queue.add('send-invoice', { tenant: 'soylent', customer: { plan: 'pro' } }, { attempts: 1 });
+    db.prepare(`INSERT INTO job_history (connection_id, queue_name, job_id, name, fields, status, seen_at)
+                VALUES (?, ?, ?, 'send-invoice', NULL, 'active', ?)`).run(connection.id, queueName, job.id, Date.now());
+    const cursor = db.prepare('SELECT last_id FROM job_history_cursors WHERE connection_id = ? AND queue_name = ?').get(connection.id, queueName);
+    const [[lastId]] = await redis.xrevrange(`${prefix}:${queueName}:events`, '+', '-', 'COUNT', 1);
+    db.prepare('UPDATE job_history_cursors SET last_id = ? WHERE connection_id = ? AND queue_name = ?').run(lastId, connection.id, queueName);
+    assert.ok(cursor);
+    await runWorker(1, async () => { throw new Error('Card declined'); });
+    await jobHistory.collectQueue(connection, queueName, profile);
+    const [row] = jobHistory.listJobs(connection.id, queueName, { field: 'tenant', hasValue: true, value: 'soylent' });
+    assert.equal(row.status, 'failed');
+    assert.deepEqual(row.fields, { tenant: 'soylent', 'customer.plan': 'pro' });
+    await job.remove();
+    db.prepare('DELETE FROM job_history WHERE connection_id = ? AND queue_name = ? AND job_id = ?').run(connection.id, queueName, job.id);
+});
+
 test('history: a retried job ends with its latest result', async (t) => {
     if (!available) return t.skip('Redis not reachable');
     const [failedRow] = jobHistory.listJobs(connection.id, queueName, { status: 'failed' });
