@@ -1,0 +1,61 @@
+# BullMQ Dashboard with Docker Compose.
+#
+#   export JWT_SECRET=$(openssl rand -hex 32)
+#   export ENCRYPTION_KEY=$(openssl rand -hex 16)   # exactly 32 characters
+#   docker compose up -d
+#   open http://localhost:3000
+#
+# Keep ENCRYPTION_KEY stable: saved Redis passwords and SSH keys are encrypted
+# with it. Put both in a .env file next to this one so restarts reuse them.
+#
+# To try it with a throwaway Redis as well:
+#   docker compose --profile with-redis up -d
+# and add a connection with host "redis", port 6379.
+#
+# To reach a Redis running on this machine (outside Docker), use host
+# "host.docker.internal" in the connection form.
+
+services:
+  dashboard:
+    build: .
+    image: bullmq-dashboard
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (openssl rand -hex 32)}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY to exactly 32 characters (openssl rand -hex 16)}
+      # Only needed if the UI is served from a different origin than the API.
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      # Optional fixed Prometheus scrape token; or create one in Settings.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Single sign-on (see README). Unset = password sign-in only.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-SSO}
+      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+      OIDC_DEFAULT_ROLE: ${OIDC_DEFAULT_ROLE:-viewer}
+      OIDC_ROLE_CLAIM: ${OIDC_ROLE_CLAIM:-groups}
+      OIDC_ROLE_MAP: ${OIDC_ROLE_MAP:-}
+      OIDC_ADMIN_EMAILS: ${OIDC_ADMIN_EMAILS:-}
+      AUTH_PASSWORD_LOGIN: ${AUTH_PASSWORD_LOGIN:-true}
+    ports:
+      # Published on loopback only: the dashboard holds Redis credentials and
+      # can empty queues. Change to "3000:3000" only behind real protection.
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:3000"
+    volumes:
+      - dashboard-data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["with-redis"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  dashboard-data:
+  redis-data:

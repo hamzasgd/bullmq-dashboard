@@ -1,0 +1,64 @@
+{
+  "name": "bullmq-dashboard",
+  "version": "1.0.0",
+  "description": "Secure BullMQ dashboard with multiple database connections",
+  "license": "MIT",
+  "type": "module",
+  "main": "server/package.js",
+  "exports": {
+    ".": "./server/package.js"
+  },
+  "files": [
+    "server/",
+    "!server/test/",
+    "dist/",
+    "README.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently \"npm run server:dev\" \"npm run client:dev\"",
+    "server:dev": "nodemon server/index.js",
+    "client:dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node server/index.js",
+    "pm2:start": "npm run build && pm2 start ecosystem.config.cjs && pm2 save",
+    "pm2:reload": "npm run build && pm2 start ecosystem.config.cjs --update-env",
+    "pm2:stop": "pm2 stop bullmq-dashboard",
+    "pm2:delete": "pm2 delete bullmq-dashboard && pm2 save",
+    "pm2:logs": "pm2 logs bullmq-dashboard",
+    "pm2:status": "pm2 status bullmq-dashboard",
+    "test": "node --test \"server/test/*.test.js\"",
+    "test:unit": "node --test server/test/pure.test.js",
+    "prepack": "vite build"
+  },
+  "dependencies": {
+    "axios": "^1.6.0",
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^12.9.0",
+    "bullmq": "^5.1.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^7.2.0",
+    "ioredis": "^5.3.2",
+    "jsonwebtoken": "^9.0.2",
+    "lucide-react": "^0.555.0",
+    "ssh2": "^1.16.0",
+    "ua-parser-js": "^2.0.6"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.2.1",
+    "concurrently": "^8.2.2",
+    "nodemon": "^3.0.2",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.21.1",
+    "vite": "^5.0.8"
+  }
+}

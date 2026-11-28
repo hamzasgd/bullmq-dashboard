@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+logs
+.env
+.env.*
+!.env.example
+.git
+.kiro
+.vscode
+.DS_Store
+*.log
+Dockerfile
+docker-compose.yml
+server/test
+examples

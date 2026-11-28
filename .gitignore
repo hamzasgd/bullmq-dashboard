@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+data/*.db
+data/*.db-*
+data/*.db-journal
+.DS_Store
+*.log
+logs
+data/**/*.db
+data/**/*.db-*
+# Everything in data/ is local state and secrets (config DB, backups).
+data/
