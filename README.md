@@ -423,6 +423,10 @@ Reads are bounded (entries scanned and time), and say when a result is partial. 
 - `POST /api/:connectionId/queues/:name/jobs/:id/duplicate` - Add a copy as a new job
 - `DELETE /api/:connectionId/queues/:name/jobs/:id?removeChildren=false` - Remove job (children too unless `false`)
 
+## Roadmap
+
+What is planned next, and why it waits, is in [ROADMAP.md](./ROADMAP.md).
+
 ## License
 
 [MIT](./LICENSE)
