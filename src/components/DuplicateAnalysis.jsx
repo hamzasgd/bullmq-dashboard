@@ -15,7 +15,7 @@ const describePath = (path) => {
 const smallSelect = {
     padding: '0.4rem 0.6rem', borderRadius: '6px',
     border: '1px solid var(--border-color)', background: 'var(--bg-tertiary)',
-    color: 'var(--text-primary)', fontSize: '0.75rem',
+    color: 'var(--text-primary)', fontSize: '0.8125rem',
 };
 
 // Inline field-level diff for one entity's jobs. Fetches only those jobs (ids
@@ -42,7 +42,7 @@ function EntityDiff({ connectionId, queueName, group }) {
         return (
             <div style={{ marginTop: '0.4rem' }}>
                 <button onClick={inspect} className="btn btn-secondary btn-small" disabled={loading}
-                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.7rem' }}>
+                    style={{ padding: '0.2rem 0.5rem', fontSize: '0.8125rem' }}>
                     <Microscope size={12} /> {loading ? 'Inspecting...' : 'What changed?'}
                 </button>
             </div>
@@ -217,7 +217,7 @@ function ProfileEditor({ connectionId, queueName, onSaved, onClose }) {
             onChange={(e) => setField(key, e.target.value)}
             spellCheck={false}
             autoComplete="off"
-            style={{ fontSize: '0.75rem', padding: '0.35rem 0.5rem' }}
+            style={{ fontSize: '0.8125rem', padding: '0.35rem 0.5rem' }}
         />
     );
 

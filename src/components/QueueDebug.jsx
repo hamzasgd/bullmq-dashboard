@@ -16,7 +16,7 @@ const rowStyle = {
     border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.6rem 0.75rem',
     background: 'var(--bg-tertiary)', marginBottom: '0.5rem',
 };
-const tableStyle = { width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' };
+const tableStyle = { width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' };
 const cell = { padding: '0.4rem 0.5rem', borderBottom: '1px solid var(--border-color)', textAlign: 'left', verticalAlign: 'top' };
 
 const LEVEL = {

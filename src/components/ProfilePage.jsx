@@ -224,7 +224,7 @@ export default function ProfilePage() {
                                             <div className="flex items-center gap-2" style={{ marginBottom: '0.25rem' }}>
                                                 <span style={{ fontWeight: 600 }}>{session.deviceName}</span>
                                                 {session.isCurrent && (
-                                                    <span className="badge badge-primary" style={{ fontSize: '0.65rem' }}>Current</span>
+                                                    <span className="badge badge-primary" style={{ fontSize: '0.8125rem' }}>Current</span>
                                                 )}
                                             </div>
                                             <div className="text-xs" style={{ color: 'var(--text-tertiary)' }}>

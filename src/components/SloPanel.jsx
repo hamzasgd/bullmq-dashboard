@@ -238,7 +238,7 @@ export default function SloPanel({ connectionId }) {
                     {rule.states.length === 0 ? (
                         <p className="text-xs mt-2" style={muted}>Not evaluated yet.</p>
                     ) : (
-                        <table style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse', marginTop: '0.5rem' }}>
+                        <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse', marginTop: '0.5rem' }}>
                             <thead><tr>{['Queue', 'Status', 'Attained', 'Error budget', 'Last hour burn', 'Latest value', 'Since'].map((h) => <th key={h} style={cell}>{h}</th>)}</tr></thead>
                             <tbody>
                                 {[...rule.states].sort((a, b) => (b.budgetUsed ?? -1) - (a.budgetUsed ?? -1)).map((s) => (
@@ -261,7 +261,7 @@ export default function SloPanel({ connectionId }) {
             {data.events.length > 0 && (
                 <>
                     <h4 className="text-sm mt-4 mb-2">Recent changes</h4>
-                    <table style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
+                    <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
                         <thead><tr>{['When', 'SLO', 'Queue', 'Change', 'Notified'].map((h) => <th key={h} style={cell}>{h}</th>)}</tr></thead>
                         <tbody>
                             {data.events.map((e) => (

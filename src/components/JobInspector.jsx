@@ -46,7 +46,7 @@ const EVENT_BADGE = {
 const muted = { color: 'var(--text-tertiary)' };
 const preStyle = {
     maxHeight: '320px', overflow: 'auto', background: 'var(--bg-tertiary)', padding: '0.5rem',
-    borderRadius: '6px', fontSize: '0.75rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0,
+    borderRadius: '6px', fontSize: '0.8125rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0,
 };
 const rowStyle = {
     border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.6rem 0.75rem',
@@ -467,7 +467,7 @@ export default function JobInspector({ connectionId, queueName: initialQueue, jo
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
                         spellCheck={false}
-                        style={{ width: '100%', minHeight: '260px', fontFamily: 'monospace', fontSize: '0.75rem' }}
+                        style={{ width: '100%', minHeight: '260px', fontFamily: 'monospace', fontSize: '0.8125rem' }}
                     />
                     <div className="flex gap-2 mt-2">
                         <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={handleSaveData}><Save size={14} /> Save data</button>

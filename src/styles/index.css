@@ -77,7 +77,7 @@
   --font-display: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
   --font-data: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-code: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --fs-base: 14px;
+  --fs-base: 16px;
   --fw-head: 500;
 
   --radius-sm: 0;
@@ -166,7 +166,7 @@
   --font-display: 'Newsreader', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
   --font-data: 'IBM Plex Sans', system-ui, sans-serif;
   --font-code: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --fs-base: 15px;
+  --fs-base: 16px;
   --fw-head: 500;
 
   --radius-sm: 2px;
@@ -244,7 +244,7 @@
   --font-display: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
   --font-data: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
   --font-code: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --fs-base: 16px;
+  --fs-base: 17px;
   --fw-head: 500;
 
   --radius-sm: 6px;
@@ -442,7 +442,7 @@ button.stat-card:hover,
 
 .btn-small {
   padding: 0.3rem 0.6rem;
-  font-size: 0.78rem;
+  font-size: 0.85rem;
 }
 
 .btn:disabled {
@@ -461,7 +461,7 @@ button.stat-card:hover,
   font-weight: 500;
   margin-bottom: 0.35rem;
   color: var(--text-secondary);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
 }
 
 .form-input,
@@ -509,7 +509,7 @@ progress {
   gap: 0.3rem;
   padding: 0.12rem 0.5rem;
   border-radius: var(--radius-pill);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
@@ -575,7 +575,7 @@ th {
   text-align: left;
   font-family: var(--font-ui);
   font-weight: 500;
-  font-size: 0.76rem;
+  font-size: 0.85rem;
   color: var(--text-tertiary);
   white-space: nowrap;
   border-bottom: 1px solid var(--border-hover);
@@ -584,7 +584,7 @@ th {
 td {
   padding: var(--row-pad-y) var(--cell-pad-x);
   border-top: 1px solid var(--border-color);
-  font-size: 0.86rem;
+  font-size: 0.92rem;
 }
 
 tbody tr:first-child td {
@@ -829,7 +829,7 @@ tbody tr:hover {
 .text-center { text-align: center; }
 .text-right { text-align: right; }
 .text-sm { font-size: 0.875rem; }
-.text-xs { font-size: 0.78rem; }
+.text-xs { font-size: 0.85rem; }
 .font-bold { font-weight: 600; }
 .font-semibold { font-weight: 600; }
 
@@ -840,7 +840,7 @@ pre {
   padding: 0.85rem 1rem;
   overflow-x: auto;
   font-family: var(--font-code);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   line-height: 1.55;
 }
 
@@ -849,7 +849,7 @@ code {
   padding: 0.08rem 0.32rem;
   border-radius: var(--radius-sm);
   font-family: var(--font-code);
-  font-size: 0.86em;
+  font-size: 0.95em;
 }
 
 pre code {
@@ -1066,7 +1066,7 @@ pre code {
 }
 
 .sidebar-logout-btn {
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   color: var(--ink-sidebar-dim);
   background: none;
   border: none;
@@ -1089,7 +1089,7 @@ pre code {
   min-height: 2.6rem;
   padding: 0.55rem 1.75rem;
   border-bottom: 1px solid var(--border-color);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
 }
 
 .breadcrumb-item-wrapper {
@@ -1211,7 +1211,7 @@ button.count-tile:hover {
 }
 
 .count-tile-label {
-  font-size: 0.76rem;
+  font-size: 0.85rem;
   color: var(--text-tertiary);
 }
 
@@ -1275,7 +1275,7 @@ button.count-tile:hover {
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   padding: 0.34rem 0.7rem;
   cursor: pointer;
 }
@@ -1398,7 +1398,7 @@ textarea:focus-visible,
 
 .verdict-dateline {
   font-family: var(--font-data);
-  font-size: 0.76rem;
+  font-size: 0.85rem;
   color: var(--text-tertiary);
   margin-bottom: 0.2rem;
 }
@@ -1455,7 +1455,7 @@ textarea:focus-visible,
   padding-top: 0.5rem;
   border-top: 1px solid var(--border-color);
   font-family: var(--font-data);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1543,7 +1543,7 @@ textarea:focus-visible,
 }
 
 .pipe-head {
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   color: var(--text-tertiary);
   padding: 0.4rem 0 0.35rem;
   border-bottom: 1px solid var(--border-color);
@@ -1690,7 +1690,7 @@ textarea:focus-visible,
 }
 
 .look-swatch--control { background: #0f0f0d; color: #ece7d9; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
-.look-swatch--control b { color: #ffb000; font-size: 11px; }
+.look-swatch--control b { color: #ffb000; font-size: 13px; }
 .look-swatch--control i:nth-of-type(1) { background: #ffb000; opacity: 1; width: 70%; }
 .look-swatch--briefing { background: #f5f0e6; color: #1c1a16; font-family: 'Newsreader', Georgia, serif; }
 .look-swatch--briefing b { font-size: 17px; }
@@ -1706,7 +1706,7 @@ textarea:focus-visible,
 }
 
 .look-note {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   color: var(--text-tertiary);
 }
 
@@ -1717,7 +1717,7 @@ textarea:focus-visible,
   background: none;
   padding: 0;
   font-family: var(--font-data);
-  font-size: 0.74rem;
+  font-size: 0.85rem;
 }
 
 :root[data-look="control"] .badge::before,
@@ -1870,7 +1870,7 @@ textarea:focus-visible,
 }
 
 :root[data-look="briefing"] .verdict-dateline {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   margin-bottom: 0.45rem;
 }
 

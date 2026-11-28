@@ -125,7 +125,7 @@ export default function RedisStats({ connectionId }) {
                     borderRadius: '8px',
                     border: '1px solid var(--border-color)'
                 }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem' }}>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem' }}>
                         SERVER
                     </div>
                     <div style={{ fontSize: '1.25rem', fontWeight: '600', marginBottom: '0.25rem' }}>
@@ -143,7 +143,7 @@ export default function RedisStats({ connectionId }) {
                     borderRadius: '8px',
                     border: '1px solid var(--border-color)'
                 }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem' }}>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem' }}>
                         MEMORY USED
                     </div>
                     <div style={{ fontSize: '1.25rem', fontWeight: '600', marginBottom: '0.25rem' }}>
@@ -161,7 +161,7 @@ export default function RedisStats({ connectionId }) {
                     borderRadius: '8px',
                     border: '1px solid var(--border-color)'
                 }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem' }}>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem' }}>
                         OPS/SEC
                     </div>
                     <div style={{ fontSize: '1.25rem', fontWeight: '600', marginBottom: '0.25rem' }}>

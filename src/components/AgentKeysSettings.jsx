@@ -137,7 +137,7 @@ export default function AgentKeysSettings() {
                         <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>Connect Claude Code</span>
                         <button type="button" className="btn btn-secondary btn-small" onClick={() => copy(command, 'Command')}><Copy size={14} /> Copy</button>
                     </div>
-                    <pre style={{ background: 'var(--bg-tertiary)', padding: '0.6rem', borderRadius: '6px', fontSize: '0.75rem', overflow: 'auto', margin: 0 }}>{command}</pre>
+                    <pre style={{ background: 'var(--bg-tertiary)', padding: '0.6rem', borderRadius: '6px', fontSize: '0.8125rem', overflow: 'auto', margin: 0 }}>{command}</pre>
                 </div>
             )}
 

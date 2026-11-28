@@ -112,7 +112,7 @@ export default function PrometheusSettings() {
                                 <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>prometheus.yml</span>
                                 <button type="button" className="btn btn-secondary btn-small" onClick={() => copy(scrapeConfig, 'Scrape config')}><Copy size={14} /> Copy</button>
                             </div>
-                            <pre style={{ background: 'var(--bg-tertiary)', padding: '0.6rem', borderRadius: '6px', fontSize: '0.75rem', overflow: 'auto' }}>{scrapeConfig}</pre>
+                            <pre style={{ background: 'var(--bg-tertiary)', padding: '0.6rem', borderRadius: '6px', fontSize: '0.8125rem', overflow: 'auto' }}>{scrapeConfig}</pre>
                             <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
                                 Check from a shell: <code>curl -H "Authorization: Bearer $TOKEN" {origin}/metrics</code>
                             </p>
