@@ -73,6 +73,7 @@ Pick one in Settings. Each is a full design, not a colour swap. **Control room**
 
 **Diagnose**
 - Failure causes and error trends (new and rising causes)
+- Known causes: write down what a failure means, what to do and a link to the fix. The note comes back whenever that error does, on one queue, on a pattern of queues or on every queue, and its verdict replaces the guessed retry advice
 - Retry advice on every failure cause and failed job: "unlikely to help" when the worker marked the failure permanent (`UnrecoverableError`), the error kind repeats, or every automatic retry already failed; "may help" when it looks temporary. Retrying a flagged cause asks first
 - Queue health: why jobs are not moving
 - Duplicate and ordering check for webhook-style queues
@@ -188,7 +189,7 @@ The tools answer questions rather than hand over raw job lists:
 |---|---|
 | `list_connections` | which connections this key may read |
 | `queue_overview` | every queue's state, backlog and rates; which queues need attention and why (including a queue blocked behind one stuck job) |
-| `failure_causes` | failed jobs grouped by cause, most frequent first, each with advice on whether a retry will help |
+| `failure_causes` | failed jobs grouped by cause, most frequent first, each with advice on whether a retry will help and the note your team saved about it |
 | `failure_trends` | when a failure started and whether it is still happening |
 | `queue_health` | why a queue is not moving (paused, no workers, lost locks, limits, stalls) |
 | `get_job`, `get_job_logs`, `find_job` | one job: attempts, errors, timeline, payload, logs |
@@ -343,6 +344,12 @@ data/       Local SQLite database (created on first run, never committed)
 - `GET /api/agent-keys`, `POST /api/agent-keys` (`{ name, connectionIds?, expiresInDays?, scope?: 'read' | 'propose' }`, returns the key once), `DELETE /api/agent-keys/:id` (revoke)
 - `GET /api/agent-requests` (`?status=pending`), `GET /api/agent-requests/count`, `POST /api/agent-requests/:id/approve`, `POST /api/agent-requests/:id/reject` (operator) - what agents asked for, and the decision
 - `POST /mcp` - Model Context Protocol endpoint for AI agents; `Authorization: Bearer <agent key>`
+
+### Known causes
+
+- `GET /api/:connectionId/known-causes` - notes about failure causes
+- `POST /api/:connectionId/known-causes` (operator; `{ causeKey, queuePattern, title, explanation?, action?: 'retry' | 'no-retry' | 'clean' | 'investigate', link? }`) - save, or replace the note for the same queue pattern and cause
+- `DELETE /api/:connectionId/known-causes/:noteId` (operator)
 
 ### Audit Logs
 

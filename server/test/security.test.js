@@ -32,6 +32,7 @@ const routers = {
     '/api#obs': (await import('../routes/observability.js')).default,
     '/api#queues': (await import('../routes/queues.js')).default,
     '/api#alerts': (await import('../routes/alerts.js')).default,
+    '/api#known': (await import('../routes/knownCauses.js')).default,
 };
 const PUBLIC = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'GET /api/auth/options', 'GET /api/auth/oidc/login', 'GET /api/auth/oidc/callback']);
 

@@ -266,6 +266,14 @@ export default function JobInspector({ connectionId, queueName: initialQueue, jo
                 {job.failedReason && !staleError && (
                     <div className="alert alert-error mb-3" style={{ wordBreak: 'break-word' }}>{job.failedReason}</div>
                 )}
+                {job.state === 'failed' && detail.known && (
+                    <div className="alert alert-info mb-3" style={{ wordBreak: 'break-word' }}>
+                        <strong>Your team&apos;s note: {detail.known.title}</strong>
+                        {detail.known.actionLabel && <> · {detail.known.actionLabel}</>}
+                        {detail.known.explanation && <div style={{ marginTop: '0.3rem', whiteSpace: 'pre-wrap' }}>{detail.known.explanation}</div>}
+                        {detail.known.link && <div style={{ marginTop: '0.3rem' }}><a href={detail.known.link} target="_blank" rel="noopener noreferrer">Open the link</a></div>}
+                    </div>
+                )}
                 {job.state === 'failed' && retryBadge(detail.retry) && (
                     <div className={`alert ${detail.retry.verdict === 'unlikely' ? 'alert-warning' : 'alert-info'} mb-3`}>
                         <strong>{retryBadge(detail.retry).label}.</strong> {detail.retry.text}

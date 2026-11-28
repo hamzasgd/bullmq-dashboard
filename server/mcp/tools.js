@@ -10,6 +10,8 @@ import { ToolError } from './protocol.js';
 import { maskDeep, maskText, redactPayload, UNTRUSTED_NOTICE } from './redact.js';
 import { summarizeThroughput } from '../services/queue/throughputState.js';
 import { ACTIONS, MAX_JOBS, RequestError } from '../services/AgentRequests.js';
+import { findNote, adviceWithNote } from '../services/queue/knownCause.js';
+import { normalizeFailureReason } from '../services/queue/failureReason.js';
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const LIVE_WINDOW_MS = 5 * 60 * 1000;
@@ -40,7 +42,8 @@ export const TOOLS = [
         title: 'Failure causes',
         description: 'Failed jobs of one queue grouped by cause (ids, numbers and emails in the error text are collapsed, so one bug is one row), '
             + 'most frequent first, with a count, first and last time seen, a few job ids to inspect, '
-            + 'and retryAdvice: whether a retry is unlikely to help (the worker marked it permanent, or the error kind repeats) or may help (it looks temporary).',
+            + 'and retryAdvice: whether a retry is unlikely to help (the worker marked it permanent, or the error kind repeats) or may help (it looks temporary). '
+            + 'knownCause is a note the team saved about that cause (what it means, what to do, a link): trust it over your own guess.',
         inputSchema: schema({
             connectionId, queue,
             sample: { type: 'integer', minimum: 1, maximum: 5000, description: 'How many of the newest failed jobs to group. Default 500.' },
@@ -195,7 +198,9 @@ function shapeJob(info) {
  * @param {object} deps.sloService
  * @param {(agent: object, connectionId: number) => boolean} deps.mayRead
  */
-export function createToolset({ db, queueManager, sloService, mayRead, requests = null }) {
+export function createToolset({ db, queueManager, sloService, mayRead, requests = null, listNotes = () => [] }) {
+    // A note as an agent sees it: what the team wrote, and nothing about who.
+    const noteForAgent = (n) => (n ? { title: n.title, explanation: n.explanation, whatToDo: n.actionLabel, link: n.link, appliesTo: n.queuePattern, updatedAt: n.updatedAt } : null);
     // One message for "does not exist" and "not yours", so a key cannot probe
     // which connection ids exist.
     const loadConnection = (agent, id) => {
@@ -239,12 +244,14 @@ export function createToolset({ db, queueManager, sloService, mayRead, requests 
         failure_causes: async (agent, args) => {
             const connection = loadConnection(agent, args.connectionId);
             const result = await queueManager.getFailureGroups(connection.id, args.queue, connection, { sampleSize: args.sample ?? 500, maxIdsPerGroup: 5 });
+            const notes = listNotes(connection.id);
             return {
                 queue: result.queue, totalFailed: result.totalFailed, sampled: result.sampled, truncated: result.truncated,
-                causes: result.groups.slice(0, 25).map((g) => ({
+                causes: result.groups.slice(0, 25).map((g) => ({ ...g, known: findNote(notes, args.queue, g.key) })).map((g) => ({
                     cause: g.key, example: maskText(g.message, 600), count: g.count, jobNames: g.jobNames,
                     firstSeen: g.firstSeen, lastSeen: g.lastSeen, maxAttempts: g.maxAttempts, sampleJobIds: g.ids,
-                    retryAdvice: g.retry ?? null,
+                    retryAdvice: adviceWithNote(g.retry, g.known),
+                    knownCause: noteForAgent(g.known),
                 })),
                 otherCauses: Math.max(0, result.groups.length - 25),
                 notice: UNTRUSTED_NOTICE,
@@ -276,10 +283,12 @@ export function createToolset({ db, queueManager, sloService, mayRead, requests 
             const connection = loadConnection(agent, args.connectionId);
             const r = await notFound(`Job ${args.jobId} in queue ${args.queue}`,
                 () => queueManager.inspectJob(connection.id, args.queue, connection, args.jobId));
+            const known = r.job.state === 'failed' ? findNote(listNotes(connection.id), args.queue, normalizeFailureReason(r.job.failedReason)) : null;
             return {
                 queue: args.queue,
                 job: shapeJob(r.job),
-                retryAdvice: r.retry ?? null,
+                retryAdvice: adviceWithNote(r.retry, known),
+                knownCause: noteForAgent(known),
                 attempts: maskDeep(r.attempts, 1500),
                 timeline: maskDeep((r.timeline || []).slice(-40), 600),
                 eventsTruncated: Boolean(r.events?.truncated || r.events?.partial),

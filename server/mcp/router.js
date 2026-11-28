@@ -13,6 +13,7 @@ import { logAudit } from '../utils/audit.js';
 import { handleMessage, ToolError, ERR } from './protocol.js';
 import { createToolset, INSTRUCTIONS } from './tools.js';
 import { createAgentRequests } from '../services/AgentRequests.js';
+import { listNotes } from '../services/KnownCauses.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 export const SERVER_INFO = { name: 'bullmq-dashboard', version };
@@ -35,7 +36,7 @@ export function originAllowed(origin, host, allowed = process.env.MCP_ALLOWED_OR
 // One request store per process, shared by the agent tools and the /api routes.
 export const agentRequests = createAgentRequests({ db, queueManager, audit: logAudit });
 
-export function createMcpRouter({ toolset = createToolset({ db, queueManager, sloService, mayRead, requests: agentRequests }), audit = logAudit } = {}) {
+export function createMcpRouter({ toolset = createToolset({ db, queueManager, sloService, mayRead, requests: agentRequests, listNotes }), audit = logAudit } = {}) {
     const router = express.Router();
 
     router.use(rateLimit({

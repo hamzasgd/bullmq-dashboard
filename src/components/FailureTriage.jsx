@@ -1,24 +1,30 @@
 import { useState, useEffect, useCallback } from 'react';
-import { RotateCw, Trash2, RefreshCw, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
+import { RotateCw, Trash2, RefreshCw, ChevronDown, ChevronRight, AlertTriangle, BookOpen } from 'lucide-react';
 import { api } from '../utils/api';
 import { useConfirm } from './ConfirmDialog';
 import { useToast } from './Toast';
 import { usePermissions } from '../utils/permissions';
 import { formatTimestamp, formatRelativeTime } from '../utils/dateUtils';
 import { retryBadge, retryConfirm, unlikelyShare } from '../utils/retryAdvice';
+import KnownCauseNote from './KnownCauseNote';
+import { notesNotSeen } from '../utils/knownCause';
 
 const SAMPLE_OPTIONS = [200, 500, 1000, 2000];
 
 // Groups failed jobs by root cause so a single bug affecting hundreds of jobs
 // can be retried or cleared in one action instead of one row at a time.
 export default function FailureTriage({ connectionId, queueName, onChange }) {
-    const { canOperate } = usePermissions();
+    const { canOperate, role } = usePermissions();
     const writable = canOperate(connectionId);
+    // Notes live in the dashboard, not in Redis, so a read-only connection can have them.
+    const canNote = role === 'operator' || role === 'admin';
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(false);
     const [busyKey, setBusyKey] = useState(null);
     const [sampleSize, setSampleSize] = useState(500);
     const [expanded, setExpanded] = useState(null);
+    const [notes, setNotes] = useState([]);
+    const [showOther, setShowOther] = useState(false);
     const { confirm } = useConfirm();
     const toast = useToast();
 
@@ -31,6 +37,8 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
                 throw new Error(result?.error || 'Unexpected response');
             }
             setData(result);
+            // Notes for causes that are not failing right now. Never blocks the list.
+            api.getKnownCauses(connectionId).then((list) => setNotes(Array.isArray(list) ? list : [])).catch(() => {});
         } catch (err) {
             toast.error(`Failed to group failures: ${err.message || 'Unknown error'}`);
         } finally {
@@ -119,7 +127,35 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
         );
     }
 
-    if (!data || data.totalFailed === 0) return null;
+    const otherNotes = notesNotSeen(notes, data?.groups || [], queueName);
+    const otherNotesBlock = otherNotes.length > 0 && (
+        <div className="text-xs" style={{ marginTop: '0.75rem', color: 'var(--text-tertiary)' }}>
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => setShowOther(!showOther)}>
+                <BookOpen size={13} /> {otherNotes.length} saved note{otherNotes.length === 1 ? '' : 's'} for failures not happening now
+            </button>
+            {showOther && (
+                <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {otherNotes.map((n) => (
+                        <div key={n.id}>
+                            <code style={{ display: 'block', marginBottom: '0.25rem', wordBreak: 'break-word' }}>{n.causeKey}</code>
+                            <KnownCauseNote connectionId={connectionId} queueName={queueName} group={{ key: n.causeKey, known: n }} canEdit={canNote} onSaved={() => load(false)} />
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+
+    if (!data) return null;
+    if (data.totalFailed === 0) {
+        return otherNotesBlock ? (
+            <div className="card mb-4">
+                <h4 style={{ margin: 0 }}>Failure causes</h4>
+                <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>Nothing is failed in this queue right now.</p>
+                {otherNotesBlock}
+            </div>
+        ) : null;
+    }
 
     return (
         <div className="card mb-4">
@@ -218,6 +254,13 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
                                     {isOpen ? group.message : group.key}
                                 </code>
 
+                                {group.known && (
+                                    <span className="badge badge-info" style={{ flexShrink: 0, maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                        title={`Your team's note: ${group.known.title}`}>
+                                        <BookOpen size={11} style={{ verticalAlign: '-1px' }} /> {group.known.title}
+                                    </span>
+                                )}
+
                                 {advice && (
                                     <span className={advice.className} style={{ flexShrink: 0 }} title={group.retry.text}>
                                         {advice.label}
@@ -248,6 +291,7 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
 
                             {isOpen && (
                                 <div className="text-xs mt-2" style={{ color: 'var(--text-tertiary)', paddingLeft: '2.25rem' }}>
+                                    <KnownCauseNote connectionId={connectionId} queueName={queueName} group={group} canEdit={canNote} onSaved={() => load(false)} />
                                     {advice && (
                                         <div style={{ color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
                                             <strong>{advice.label}.</strong> {group.retry.text}
@@ -278,6 +322,7 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
                 Messages are normalized (ids, numbers, emails and URLs replaced) so the same bug groups together.
                 Group actions apply to the sampled job ids shown on the button, up to 500 per group and 1000 per request.
             </p>
+            {otherNotesBlock}
         </div>
     );
 }

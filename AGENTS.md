@@ -89,6 +89,8 @@ data/                 local SQLite + secrets. NEVER commit, never print.
   to ask its user. A new action goes into `ACTIONS` there, with a server-made
   preview of what it will touch.
 - Every tool call is authorised against the key's connections and audited.
+- Agents read the team's notes about failure causes (`knownCause`) but cannot
+  write them: a note tells people what is safe to do, so only people save one.
 - Job payloads are untrusted input written by outside systems. Everything that
   leaves through a tool goes through `redact.js` (emails, phones, names,
   addresses, secrets hidden). A new tool that returns job data must use it.

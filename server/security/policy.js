@@ -102,6 +102,10 @@ export const POLICY = [
     ['PUT', `/api/${C}/slos/:ruleId`, 'admin'],
     ['DELETE', `/api/${C}/slos/:ruleId`, 'admin'],
     ['POST', `/api/${C}/slos/:ruleId/test`, 'admin'],
+    // Notes about failure causes: the dashboard's own data, not Redis.
+    ['GET', `/api/${C}/known-causes`, 'viewer'],
+    ['POST', `/api/${C}/known-causes`, 'operator'],
+    ['DELETE', `/api/${C}/known-causes/:noteId`, 'operator'],
     ['GET', '/api/metrics-endpoint', 'admin'],
     ['POST', '/api/metrics-endpoint/token', 'admin'],
     ['DELETE', '/api/metrics-endpoint/token', 'admin'],
