@@ -167,7 +167,7 @@ export default function JobFinder({ connectionId, onOpenQueue }) {
                                                 background: 'var(--bg-secondary)',
                                                 padding: '0.5rem',
                                                 borderRadius: '6px',
-                                                fontSize: '0.75rem',
+                                                fontSize: '0.8125rem',
                                             }}
                                         >
                                             {JSON.stringify(match.data, null, 2)}

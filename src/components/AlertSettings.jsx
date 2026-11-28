@@ -88,7 +88,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                         href="https://api.slack.com/messaging/webhooks"
                         target="_blank"
                         rel="noopener noreferrer"
-                        style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: 'var(--accent-primary)' }}
+                        style={{ marginLeft: '0.5rem', fontSize: '0.8125rem', color: 'var(--accent-primary)' }}
                     >
                         (How to get a webhook URL)
                     </a>
@@ -100,7 +100,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                     value={settings.slack_webhook_url || ''}
                     onChange={(e) => setSettings({ ...settings, slack_webhook_url: e.target.value })}
                 />
-                <small style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block' }}>
+                <small style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginTop: '0.25rem', display: 'block' }}>
                     Get your webhook URL from Slack's Incoming Webhooks app
                 </small>
             </div>
@@ -130,7 +130,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                         {settings.memory_threshold}%
                     </span>
                 </div>
-                <small style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block' }}>
+                <small style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginTop: '0.25rem', display: 'block' }}>
                     Alert when Redis memory usage exceeds this threshold
                 </small>
             </div>
@@ -143,7 +143,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                 }}
             >
                 <h5 style={{ margin: '0 0 0.25rem' }}>Queue rules</h5>
-                <p style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginBottom: '1rem' }}>
+                <p style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginBottom: '1rem' }}>
                     Evaluated against the per-minute snapshots. Set a threshold to 0 to disable that rule.
                     Cooldown is tracked per queue and per rule.
                 </p>
@@ -158,7 +158,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                         value={settings.backlog_threshold ?? 0}
                         onChange={(e) => setSettings({ ...settings, backlog_threshold: e.target.value })}
                     />
-                    <small style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block' }}>
+                    <small style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginTop: '0.25rem', display: 'block' }}>
                         Alert when any queue has at least this many jobs waiting, delayed or active
                     </small>
                 </div>
@@ -175,7 +175,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                         value={settings.failure_rate_threshold ?? 0}
                         onChange={(e) => setSettings({ ...settings, failure_rate_threshold: e.target.value })}
                     />
-                    <small style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block' }}>
+                    <small style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginTop: '0.25rem', display: 'block' }}>
                         Share of recently processed jobs that failed, per queue
                     </small>
                 </div>
@@ -191,7 +191,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                         value={settings.backlog_growth_samples ?? 0}
                         onChange={(e) => setSettings({ ...settings, backlog_growth_samples: e.target.value })}
                     />
-                    <small style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block' }}>
+                    <small style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginTop: '0.25rem', display: 'block' }}>
                         Alert when the backlog rises this many samples in a row (1 sample = 1 minute)
                     </small>
                 </div>
@@ -231,7 +231,7 @@ export default function AlertSettings({ connectionId, connectionName }) {
                     />
                     <span className="form-label" style={{ marginBottom: 0 }}>Enable Alerts</span>
                 </label>
-                <small style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block', marginLeft: '1.75rem' }}>
+                <small style={{ color: 'var(--text-tertiary)', fontSize: '0.8125rem', marginTop: '0.25rem', display: 'block', marginLeft: '1.75rem' }}>
                     Alerts are checked every 60 seconds with a 30-minute cooldown between notifications
                 </small>
             </div>

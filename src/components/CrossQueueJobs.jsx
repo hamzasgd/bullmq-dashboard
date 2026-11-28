@@ -211,14 +211,14 @@ export default function CrossQueueJobs({ connectionId, defaultState = 'active' }
                                 return (
                                     <tr key={`${job.queueName}:${job.id}`}>
                                         <td>
-                                            <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
+                                            <span className="badge badge-primary" style={{ fontSize: '0.8125rem' }}>
                                                 {job.queueName}
                                             </span>
                                         </td>
                                         <td><code>{job.id}</code></td>
                                         <td>
                                             {shop ? (
-                                                <span className="badge badge-info" style={{ fontSize: '0.75rem' }}>{shop}</span>
+                                                <span className="badge badge-info" style={{ fontSize: '0.8125rem' }}>{shop}</span>
                                             ) : (
                                                 <span style={{ color: 'var(--text-tertiary)' }}>-</span>
                                             )}

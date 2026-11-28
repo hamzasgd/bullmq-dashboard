@@ -73,7 +73,7 @@ export default function QueueMetrics({ connectionId, queueName }) {
             )}
             {data && showTable && (
                 <div style={{ maxHeight: '420px', overflow: 'auto' }}>
-                    <table style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
+                    <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
                         <thead>
                             <tr>{['Time', 'Backlog', 'Peak', 'Processed/min', 'Added/min', 'Failure rate', 'p95 wait', 'p95 processing', 'Workers'].map((h) => (
                                 <th key={h} style={{ textAlign: 'left', padding: '0.35rem 0.5rem', borderBottom: '1px solid var(--border-color)' }}>{h}</th>

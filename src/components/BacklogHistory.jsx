@@ -51,7 +51,7 @@ export default function BacklogHistory({ connectionId, queueName = null, compact
         <div>
             <div className="flex justify-between items-center mb-2" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                 <div>
-                    <strong style={{ fontSize: compact ? '0.8125rem' : '1rem' }}>
+                    <strong style={{ fontSize: compact ? '0.85rem' : '1rem' }}>
                         {queueName ? 'Backlog history' : 'Backlog history (all queues)'}
                     </strong>
                     {series && series.length > 0 && (
@@ -66,7 +66,7 @@ export default function BacklogHistory({ connectionId, queueName = null, compact
                             key={opt.label}
                             onClick={() => setRange(opt)}
                             className={range.label === opt.label ? 'btn btn-primary btn-small' : 'btn btn-secondary btn-small'}
-                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.8125rem' }}
                         >
                             {opt.label}
                         </button>

@@ -662,7 +662,7 @@ export default function ConnectionList() {
                                                         'ssh_private_key',
                                                         '-----BEGIN OPENSSH PRIVATE KEY-----'
                                                     )}
-                                                    style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
+                                                    style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}
                                                 />
                                                 <p className="text-sm" style={{ color: 'var(--text-tertiary)', marginTop: '0.35rem' }}>
                                                     The key is stored encrypted in this app's database. It never
@@ -708,7 +708,7 @@ export default function ConnectionList() {
                                             value={formData.ssh_host_fingerprint}
                                             onChange={(e) => setFormData({ ...formData, ssh_host_fingerprint: e.target.value })}
                                             placeholder="SHA256:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-                                            style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
+                                            style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}
                                         />
                                         <p className="text-sm" style={{ color: 'var(--text-tertiary)', marginTop: '0.35rem' }}>
                                             Recommended. Get it with{' '}

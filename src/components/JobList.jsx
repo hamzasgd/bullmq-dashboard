@@ -440,7 +440,7 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                                                 </td>
                                                 <td>
                                                     {shop ? (
-                                                        <span className="badge badge-info" style={{ fontSize: '0.75rem' }}>
+                                                        <span className="badge badge-info" style={{ fontSize: '0.8125rem' }}>
                                                             {shop}
                                                         </span>
                                                     ) : (
