@@ -3,6 +3,7 @@ import { api } from '../utils/api';
 import { useConfirm } from './ConfirmDialog';
 import { useToast } from './Toast';
 import JobList from './JobList';
+import JobHistoryPanel from './JobHistoryPanel';
 import QueueDebug from './QueueDebug';
 import QueueBoard from './QueueBoard';
 import Verdict from './Verdict';
@@ -44,6 +45,8 @@ function pickInitialState(counts) {
 export default function QueueBrowser({ connectionId, selectedQueue: selectedQueueProp, onSelectQueue }) {
     const { canOperate } = usePermissions();
     const [connections, setConnections] = useState([]);
+    // Bumped when the queue's picked columns change, so the history panel reloads.
+    const [profileKey, setProfileKey] = useState(0);
     const [selectedConnection, setSelectedConnection] = useState(connectionId || null);
     const [queues, setQueues] = useState([]);
     const [queueStats, setQueueStats] = useState({});
@@ -363,10 +366,18 @@ export default function QueueBrowser({ connectionId, selectedQueue: selectedQueu
                         refreshKey={refreshKey}
                         counts={queueDetails}
                         initialState={pickInitialState(queueDetails)}
+                        onProfileChange={() => setProfileKey((k) => k + 1)}
                     />
                 ) : (
                     <div className="card mb-4"><div className="spinner"></div></div>
                 )}
+
+                <JobHistoryPanel
+                    key={`history-${selectedConnection}-${selectedQueue}`}
+                    connectionId={selectedConnection}
+                    queueName={selectedQueue}
+                    profileKey={profileKey}
+                />
 
                 <QueueDebug
                     connectionId={selectedConnection}

@@ -75,6 +75,7 @@ Pick one in Settings. Each is a full design, not a colour swap. **Control room**
 - Failure causes and error trends (new and rising causes)
 - Known causes: write down what a failure means, what to do and a link to the fix. The note comes back whenever that error does, on one queue, on a pattern of queues or on every queue, and its verdict replaces the guessed retry advice
 - Retry advice on every failure cause and failed job: "unlikely to help" when the worker marked the failure permanent (`UnrecoverableError`), the error kind repeats, or every automatic retry already failed; "may help" when it looks temporary. Retrying a flagged cause asks first
+- Jobs by field: count jobs by any field of their data (which tenant sent how many, how many failed, the usual run time), from a job history the dashboard keeps itself, so the numbers stay after Redis removes the jobs
 - Queue health: why jobs are not moving
 - Duplicate and ordering check for webhook-style queues
 - Schedulers, deduplication keys, payload search
@@ -291,6 +292,25 @@ Open a queue's throughput details and use **Scan** to sample its pending and fai
 
 **Columns from the job data.** The job list shows no payload field by default. An admin can pick up to 4 fields per queue (dotted paths such as `tenant` or `customer.id`) and they show as columns for everyone. The picker offers fields it finds in the jobs on the page.
 
+### Jobs by field (saved job history)
+
+![Jobs counted by tenant, with completed, failed and usual run time](docs/screenshots/jobs-by-field.png)
+
+Turn it on per queue (admin, on the queue page) and choose how many days to keep: 1, 7, 30 or 90. It is off by default.
+
+When it is on, the dashboard keeps one small record per job in its own SQLite file: the id, the name, the fields picked as columns for that queue, the times, the result and the error text with e-mail addresses, ids and links replaced. The whole payload is not saved. The record stays after Redis removes the job, so a queue with `removeOnComplete` still gets full counts. You can count by any picked field or by the job name, over the last hour up to the days you keep, and open a value to see its jobs.
+
+Nothing changes in the app that creates the jobs, and nothing is written to its Redis. The dashboard listens to the queue's BullMQ events stream and reads each job once when it is added.
+
+What it cannot do:
+
+- **Very fast jobs.** A job that is added, run and removed before the dashboard reads it is still counted, but has no field value. Measured on a local Redis with 500 jobs each: none lost at 10 ms per job, 2 lost at 2 ms, 147 lost for jobs that do no work at all. A slower link to Redis moves that limit up. The page says how many jobs have no value.
+- **While the dashboard is off.** BullMQ keeps about the last 10,000 events per queue. After a short stop the dashboard catches up; after a long stop on a busy queue some jobs are missed, and the page says so.
+- **Size.** At most 200,000 records per queue (`JOB_HISTORY_MAX_ROWS`), oldest deleted first. It is built for small and medium queues, not for hundreds of jobs a second.
+- **Fields are saved from the moment you pick them.** Older records keep what was picked then.
+
+The picked values are stored in the dashboard's database, so pick fields you are allowed to keep there. "Delete records" removes them for a queue at once. They are not exposed on `/metrics` or to AI agents.
+
 ## Configuration
 
 Everything is set with environment variables; [.env.example](./.env.example) lists them all with comments.
@@ -303,6 +323,7 @@ Everything is set with environment variables; [.env.example](./.env.example) lis
 | `CORS_ORIGIN` | Only if the UI is served from a different origin than the API |
 | `METRICS_TOKEN` | Fixed token for Prometheus `/metrics`; otherwise create one in Settings |
 | `METRICS_HOURLY_RETENTION_DAYS` | How long hourly rollups are kept (default 90) |
+| `JOB_HISTORY_MAX_ROWS` | Most saved job records per queue (default 200000) |
 | `MCP_ALLOWED_ORIGINS` | Browser origins allowed to call `/mcp` |
 | `OIDC_*`, `PUBLIC_URL`, `AUTH_PASSWORD_LOGIN` | Single sign-on, see above |
 
@@ -377,6 +398,9 @@ data/       Local SQLite database (created on first run, never committed)
 - `GET /api/:connectionId/queues/:name/duplicates` - Duplicate & ordering scan
 - `POST /api/:connectionId/queues/:name/payload-diff` - Diff the payloads of the given job ids
 - `GET|PUT|DELETE /api/:connectionId/queues/:name/profile` - Read, save or reset the queue's diagnostic profile
+- `GET /api/:connectionId/queues/:name/job-history?field=&hours=` - Jobs counted by one field's values, from the saved history
+- `GET /api/:connectionId/queues/:name/job-history/jobs?field=&value=&hours=&status=` - Saved job records behind one value
+- `DELETE /api/:connectionId/queues/:name/job-history` - Delete the saved records of a queue (admin)
 
 ### Metrics, SLOs and Prometheus
 

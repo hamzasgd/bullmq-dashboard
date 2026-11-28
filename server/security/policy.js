@@ -58,6 +58,8 @@ export const POLICY = [
     ['GET', `${Q}/duplicates`, 'viewer'],
     ['POST', `${Q}/payload-diff`, 'viewer'],
     ['GET', `${Q}/profile`, 'viewer'],
+    ['GET', `${Q}/job-history`, 'viewer'],
+    ['GET', `${Q}/job-history/jobs`, 'viewer'],
     ['GET', `${Q}/failures`, 'viewer'],
     ['GET', Q, 'viewer'],
     ['GET', `${Q}/jobs`, 'viewer'],
@@ -95,6 +97,7 @@ export const POLICY = [
     // Dashboard settings (SQLite only)
     ['PUT', `${Q}/profile`, 'admin'],
     ['DELETE', `${Q}/profile`, 'admin'],
+    ['DELETE', `${Q}/job-history`, 'admin'],
     ['GET', `/api/${C}/alerts`, 'viewer'],
     ['PUT', `/api/${C}/alerts`, 'admin'],
     ['POST', `/api/${C}/alerts/test`, 'admin'],

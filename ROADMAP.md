@@ -37,6 +37,9 @@ Ship short guides with the dashboard, such as "how to investigate a blocked queu
 - **More actions agents can ask for,** such as "retry everything in this failure cause" without listing job ids.
 - **Let an agent suggest a note** about a failure cause, for a person to accept, through the Approvals page.
 - **Phone-size screens and all three looks** have not been checked on every page.
+- Jobs by field: hourly totals that outlive the per-job records, for 90-day trends on busy queues
+- Jobs by field: an alert when one value holds most of a queue
+- Jobs by field: the split per value inside each failure cause
 
 ## Done recently
 
@@ -45,5 +48,7 @@ Ship short guides with the dashboard, such as "how to investigate a blocked queu
 - Retry advice: when a retry is unlikely to help
 - Approvals: agents ask, a person decides
 - Known causes: save what a failure means
+- Job-list columns picked per queue, instead of a fixed column
+- Jobs by field: saved job history with counts by any picked field
 
 Ideas and bug reports are welcome as GitHub issues.

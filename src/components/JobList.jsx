@@ -9,7 +9,7 @@ import { usePermissions } from '../utils/permissions';
 import JobColumnsPicker from './JobColumnsPicker';
 import { readPath, cellText, columnLabel } from '../utils/jobColumns';
 
-export default function JobList({ connectionId, queueName, onJobAction, refreshKey = 0, counts = null, initialState = 'waiting' }) {
+export default function JobList({ connectionId, queueName, onJobAction, refreshKey = 0, counts = null, initialState = 'waiting', onProfileChange }) {
     const { canOperate, isAdmin } = usePermissions();
     const writable = canOperate(connectionId);
     const [jobs, setJobs] = useState([]);
@@ -42,8 +42,9 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
     }, [connectionId, queueName]);
 
     const saveColumns = async (next) => {
-        const result = await api.saveQueueProfile(connectionId, queueName, { ...profile, columns: next });
+        const result = await api.patchQueueProfile(connectionId, queueName, { columns: next });
         setProfile(result.profile);
+        onProfileChange?.();
         toast.success(next.length ? 'Columns saved' : 'Columns removed');
     };
 

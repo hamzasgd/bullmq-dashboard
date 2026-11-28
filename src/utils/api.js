@@ -315,6 +315,53 @@ export const api = {
         return data;
     },
 
+    // Change some profile fields and leave the rest as they are on the server
+    // now. The profile is edited from three places (diagnostics, job-list
+    // columns, job history), so nobody saves a copy that may be stale.
+    patchQueueProfile: async (connectionId, queueName, patch) => {
+        const current = await api.getQueueProfile(connectionId, queueName);
+        return api.saveQueueProfile(connectionId, queueName, { ...current.profile, ...patch });
+    },
+
+    // Jobs counted by one field's values, from the saved job history.
+    getJobHistory: async (connectionId, queueName, { field, hours } = {}) => {
+        const params = new URLSearchParams();
+        if (field) params.set('field', field);
+        if (hours) params.set('hours', String(hours));
+        const res = await fetchWithAuth(
+            `${API_BASE}/${connectionId}/queues/${encodeURIComponent(queueName)}/job-history?${params}`,
+            { headers: getHeaders() }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load the job history');
+        return data;
+    },
+
+    // Saved job rows for one value of a field. value === null lists jobs with no value.
+    getJobHistoryJobs: async (connectionId, queueName, { field, value, hours, status } = {}) => {
+        const params = new URLSearchParams({ field });
+        if (value !== null && value !== undefined) params.set('value', value);
+        if (hours) params.set('hours', String(hours));
+        if (status) params.set('status', status);
+        const res = await fetchWithAuth(
+            `${API_BASE}/${connectionId}/queues/${encodeURIComponent(queueName)}/job-history/jobs?${params}`,
+            { headers: getHeaders() }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load the saved jobs');
+        return data.jobs;
+    },
+
+    clearJobHistory: async (connectionId, queueName) => {
+        const res = await fetchWithAuth(
+            `${API_BASE}/${connectionId}/queues/${encodeURIComponent(queueName)}/job-history`,
+            { method: 'DELETE', headers: getHeaders() }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not delete the saved history');
+        return data;
+    },
+
     // Forget the saved profile so the queue is auto-detected again.
     resetQueueProfile: async (connectionId, queueName) => {
         const res = await fetchWithAuth(

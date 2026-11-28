@@ -4,6 +4,8 @@ import queueManager from '../services/QueueManager.js';
 import metricsService from '../services/MetricsService.js';
 import { logAudit } from '../utils/audit.js';
 import { normalizeProfile, presetProfile, PRESETS, PROFILE_FIELDS } from '../services/queue/profiles.js';
+import jobHistory from '../services/JobHistory.js';
+import { NAME_FIELD, MAX_HISTORY_DAYS, breakdownSummary, rangeWords } from '../services/queue/historyEvents.js';
 import { SEARCH_OPS } from '../services/queue/debugAnalysis.js';
 import { applyHistory, summarizeThroughput } from '../services/queue/throughputState.js';
 import { annotateGroups, noteForReason, adviceWithNote } from '../services/KnownCauses.js';
@@ -49,6 +51,15 @@ const resolveQueueProfile = async (connectionId, queueName, connection) => {
     if (row) {
         let stored = null;
         try { stored = JSON.parse(row.profile); } catch { /* fall through to detection */ }
+        // "auto" rows keep only the queue's own settings (picked columns,
+        // history days); the diagnostic fields are still auto-detected.
+        if (stored?.auto === true) {
+            const found = await queueManager.detectQueuePreset(connectionId, queueName, connection);
+            const { profile: mixed } = normalizeProfile({
+                ...presetProfile(found.preset), columns: stored.columns, historyDays: stored.historyDays,
+            });
+            if (mixed) return { profile: mixed, source: 'detected', detected: found };
+        }
         const { profile } = stored ? normalizeProfile(stored) : {};
         if (profile) return { profile, source: 'saved', detected: null };
     }
@@ -389,7 +400,10 @@ router.put('/:connectionId/queues/:queueName/profile', (req, res) => {
             DO UPDATE SET profile = excluded.profile, updated_at = CURRENT_TIMESTAMP
         `).run(connection.id, queueName, JSON.stringify(profile));
 
-        logAudit(req.user.id, 'queue.profile.save', { connectionId: connection.id, queueName, preset: profile.preset });
+        logAudit(req.user.id, 'queue.profile.save', {
+            connectionId: connection.id, queueName, preset: profile.preset,
+            columns: profile.columns, historyDays: profile.historyDays,
+        });
         res.json({ profile, source: 'saved' });
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -400,12 +414,113 @@ router.put('/:connectionId/queues/:queueName/profile', (req, res) => {
 router.delete('/:connectionId/queues/:queueName/profile', (req, res) => {
     try {
         const { connectionId, queueName } = req.params;
-        const result = db.prepare('DELETE FROM queue_profiles WHERE connection_id = ? AND queue_name = ?')
-            .run(connectionId, queueName);
+        // Reset is about the diagnostic fields. The queue's picked columns and
+        // history days are not part of a preset, so they stay.
+        const row = db.prepare('SELECT profile FROM queue_profiles WHERE connection_id = ? AND queue_name = ?')
+            .get(connectionId, queueName);
+        let kept = null;
+        try {
+            const { profile: old } = row ? normalizeProfile(JSON.parse(row.profile)) : {};
+            if (old && (old.columns.length > 0 || old.historyDays > 0)) {
+                kept = { auto: true, columns: old.columns, historyDays: old.historyDays };
+            }
+        } catch { /* an unreadable row is simply removed */ }
+        const result = kept
+            ? db.prepare('UPDATE queue_profiles SET profile = ?, updated_at = CURRENT_TIMESTAMP WHERE connection_id = ? AND queue_name = ?')
+                .run(JSON.stringify(kept), connectionId, queueName)
+            : db.prepare('DELETE FROM queue_profiles WHERE connection_id = ? AND queue_name = ?')
+                .run(connectionId, queueName);
         if (result.changes > 0) {
             logAudit(req.user.id, 'queue.profile.reset', { connectionId: Number(connectionId), queueName });
         }
         res.json({ success: true, removed: result.changes > 0 });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// --- Saved job history (services/JobHistory.js) --------------------------------
+
+const HISTORY_STATUSES = new Set(['waiting', 'active', 'completed', 'failed', 'gone', 'open']);
+
+// "hours" from the query, 1 hour to the longest history setting. Default: one day.
+const historySince = (query) => {
+    const hours = Math.min(Math.max(Number(query.hours) || 24, 1), MAX_HISTORY_DAYS * 24);
+    return { hours, since: Date.now() - hours * 60 * 60 * 1000 };
+};
+
+// Jobs counted by one field's values, plus whether history is on for the queue.
+router.get('/:connectionId/queues/:queueName/job-history', async (req, res) => {
+    try {
+        const { connectionId, queueName } = req.params;
+        const connection = db.prepare('SELECT * FROM connections WHERE id = ?').get(connectionId);
+        if (!connection) {
+            return res.status(404).json({ error: 'Connection not found' });
+        }
+        const { profile } = await resolveQueueProfile(connection.id, queueName, connection);
+        const fields = [...profile.columns, NAME_FIELD];
+        const field = typeof req.query.field === 'string' && req.query.field ? req.query.field : fields[0];
+        const { hours, since } = historySince(req.query);
+        const breakdown = jobHistory.breakdown(connection.id, queueName, field, { since });
+        res.json({
+            historyDays: profile.historyDays,
+            fields,
+            hours,
+            status: jobHistory.status(connection.id, queueName),
+            breakdown,
+            summary: breakdownSummary({
+                rows: breakdown.rows,
+                total: breakdown.totals.total,
+                label: breakdown.field === NAME_FIELD ? 'the job name' : breakdown.field,
+                rangeText: rangeWords(hours),
+            }),
+        });
+    } catch (error) {
+        res.status(error.status || 500).json({ error: error.message });
+    }
+});
+
+// The saved job rows behind one line of the breakdown.
+router.get('/:connectionId/queues/:queueName/job-history/jobs', (req, res) => {
+    try {
+        const { connectionId, queueName } = req.params;
+        const connection = db.prepare('SELECT id FROM connections WHERE id = ?').get(connectionId);
+        if (!connection) {
+            return res.status(404).json({ error: 'Connection not found' });
+        }
+        const { field, value, status, limit } = req.query;
+        if (status && !HISTORY_STATUSES.has(status)) {
+            return res.status(400).json({ error: 'Unknown status' });
+        }
+        const { since } = historySince(req.query);
+        const hasValue = typeof field === 'string' && field !== '';
+        res.json({
+            jobs: jobHistory.listJobs(connection.id, queueName, {
+                field,
+                hasValue,
+                // No "value" in the query means: the jobs that have no value.
+                value: typeof value === 'string' ? value : null,
+                status: status || undefined,
+                since,
+                limit,
+            }),
+        });
+    } catch (error) {
+        res.status(error.status || 500).json({ error: error.message });
+    }
+});
+
+// Delete what was saved for this queue (the setting itself stays).
+router.delete('/:connectionId/queues/:queueName/job-history', (req, res) => {
+    try {
+        const { connectionId, queueName } = req.params;
+        const connection = db.prepare('SELECT id FROM connections WHERE id = ?').get(connectionId);
+        if (!connection) {
+            return res.status(404).json({ error: 'Connection not found' });
+        }
+        const removed = jobHistory.clear(connection.id, queueName);
+        logAudit(req.user.id, 'queue.history.clear', { connectionId: connection.id, queueName, removed });
+        res.json({ success: true, removed });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

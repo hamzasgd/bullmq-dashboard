@@ -158,6 +158,43 @@ db.exec(`
     PRIMARY KEY (connection_id, queue_name),
     FOREIGN KEY (connection_id) REFERENCES connections (id) ON DELETE CASCADE
   );
+
+  -- Saved job history (services/JobHistory.js): one row per job, kept after
+  -- Redis removes the job. fields holds the picked payload values as
+  -- {"path": "value"}; NULL means the job was gone before it could be read.
+  CREATE TABLE IF NOT EXISTS job_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    connection_id INTEGER NOT NULL,
+    queue_name TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    name TEXT,
+    fields TEXT,
+    status TEXT NOT NULL,
+    seen_at INTEGER NOT NULL,
+    added_at INTEGER,
+    started_at INTEGER,
+    finished_at INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    reason TEXT,
+    checked_at INTEGER,
+    UNIQUE (connection_id, queue_name, job_id),
+    FOREIGN KEY (connection_id) REFERENCES connections (id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_job_history_seen ON job_history (connection_id, queue_name, seen_at);
+  CREATE INDEX IF NOT EXISTS idx_job_history_status ON job_history (connection_id, queue_name, status);
+
+  -- Where the recorder stopped reading each queue's events stream.
+  CREATE TABLE IF NOT EXISTS job_history_cursors (
+    connection_id INTEGER NOT NULL,
+    queue_name TEXT NOT NULL,
+    last_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    gap_at INTEGER,
+    last_error TEXT,
+    updated_at INTEGER,
+    PRIMARY KEY (connection_id, queue_name),
+    FOREIGN KEY (connection_id) REFERENCES connections (id) ON DELETE CASCADE
+  );
 `);
 
 // Additive migrations for tables that already exist in the wild.
