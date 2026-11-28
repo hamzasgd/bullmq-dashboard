@@ -16,7 +16,7 @@ const { default: db } = await import('../config/database.js');
 const { default: queueManager } = await import('../services/QueueManager.js');
 const { default: connectionManager } = await import('../services/ConnectionManager.js');
 const { createKey } = await import('../services/AgentKeys.js');
-const { createMcpRouter } = await import('../mcp/router.js');
+const { createMcpRouter, agentRequests } = await import('../mcp/router.js');
 const { MODERN_VERSION } = await import('../mcp/protocol.js');
 
 const redisUrl = process.env.REDIS_TEST_URL || 'redis://127.0.0.1:6379/15';
@@ -32,6 +32,7 @@ let url;
 let key;
 let connectionId;
 let failedId;
+let askKey;
 
 before(async () => {
     redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1, retryStrategy: () => null });
@@ -64,6 +65,8 @@ before(async () => {
     connectionId = Number(db.prepare('INSERT INTO connections (name, host, port, database, key_prefix) VALUES (?, ?, ?, ?, ?)')
         .run('test redis', target.host, target.port, target.db, prefix).lastInsertRowid);
     key = createKey({ name: 'redis-bot', connectionIds: [connectionId] }).key;
+    askKey = createKey({ name: 'ask-bot', connectionIds: [connectionId], scope: 'propose' }).key;
+    db.prepare("INSERT INTO users (id, username, password) VALUES (7, 'olive', 'x')").run();
 
     const app = express();
     app.use(express.json());
@@ -90,11 +93,11 @@ after(async () => {
 });
 
 let nextId = 1;
-async function call(name, args = {}) {
+async function call(name, args = {}, bearer = key) {
     const res = await fetch(url, {
         method: 'POST',
         headers: {
-            'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${key}`,
+            'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${bearer}`,
             'mcp-protocol-version': MODERN_VERSION, 'mcp-method': 'tools/call', 'mcp-name': name,
         },
         body: JSON.stringify({
@@ -183,4 +186,59 @@ test('missing things and other connections are refused in words the agent can re
     const other = await call('queue_overview', { connectionId: connectionId + 1000 });
     assert.equal(other.isError, true);
     assert.match(other.content[0].text, /may not read it/);
+});
+
+test('an agent asks for a retry; nothing moves until a person approves, then the jobs really are retried', async (t) => {
+    if (!available) return t.skip('Redis not reachable');
+    const failedKey = `${prefix}:${queueName}:failed`;
+    const ids = (await redis.zrange(failedKey, 0, -1)).sort();
+    assert.equal(ids.length, 3);
+
+    // A look-only key is not even offered the tool.
+    const listed = async (bearer) => (await (await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}`, 'mcp-protocol-version': MODERN_VERSION, 'mcp-method': 'tools/list' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 99, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSION } } }),
+    })).json()).result.tools.map((tool) => tool.name);
+    assert.ok(!(await listed(key)).includes('request_action'));
+    assert.ok((await listed(askKey)).includes('request_action'));
+    // ...and calling it by name anyway is refused as an unknown tool.
+    const sneaky = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'mcp-protocol-version': MODERN_VERSION, 'mcp-method': 'tools/call', 'mcp-name': 'request_action' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 98, method: 'tools/call', params: { name: 'request_action', arguments: { connectionId, queue: queueName, action: 'retry_jobs', jobIds: ids, reason: 'I would like these retried please.' }, _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSION } } }),
+    });
+    assert.equal(sneaky.status, 400);
+    assert.match((await sneaky.json()).error.message, /Unknown tool/);
+    assert.equal(agentRequests.pendingCount(), 0);
+
+    // The asking key files a request.
+    const asked = await call('request_action', { connectionId, queue: queueName, action: 'retry_jobs', jobIds: ids, reason: 'The customer lookup is fixed, so these three should pass now.' }, askKey);
+    assert.equal(asked.isError, false, asked.content[0].text);
+    const request = asked.structuredContent;
+    assert.equal(request.status, 'pending');
+    assert.equal(request.preview.failed, 3);
+    assert.equal(request.preview.retryUnlikely, 3, '"was not found" is flagged for the person');
+    assert.match(request.preview.causes[0].cause, /^Customer <email> for order <n> was not found$/);
+    assert.equal(await redis.zcard(failedKey), 3, 'still failed: asking changed nothing');
+
+    // The person sees it, with the agent's words kept apart from the facts.
+    const waiting = agentRequests.list({ status: 'pending' }).find((r) => r.id === request.requestId);
+    assert.equal(waiting.summary, `Retry 3 jobs in ${queueName}`);
+    assert.equal(waiting.agent, 'ask-bot');
+    assert.equal(waiting.connectionName, 'test redis');
+    assert.match(waiting.reason, /customer lookup is fixed/);
+
+    // Approve: the dashboard runs it.
+    const done = await agentRequests.approve(request.requestId, { id: 7, username: 'olive' });
+    assert.equal(done.status, 'executed');
+    assert.deepEqual([done.result.requested, done.result.succeeded], [3, 3]);
+    assert.equal(await redis.zcard(failedKey), 0, 'the jobs left the failed set');
+    assert.equal(await redis.llen(`${prefix}:${queueName}:wait`), 3, 'and wait to run again');
+
+    const followUp = await call('get_request', { requestId: request.requestId }, askKey);
+    assert.equal(followUp.structuredContent.status, 'executed');
+
+    const trail = db.prepare("SELECT user_id, action FROM audit_logs WHERE action LIKE 'agent.request.%' ORDER BY id").all();
+    assert.deepEqual(trail.map((a) => [a.user_id, a.action]), [[null, 'agent.request.create'], [7, 'agent.request.approve']]);
 });

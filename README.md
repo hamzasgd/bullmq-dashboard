@@ -16,7 +16,7 @@ Most queue dashboards show counters and a job list, and leave the thinking to yo
 - **Blocked queues are detected.** When jobs wait behind one job that has run far longer than is normal for that queue, the dashboard says so and names the job.
 - **Failures are grouped by cause.** Ids, numbers, emails and URLs in error messages are collapsed, so 500 failed jobs with one bug are one row.
 - **"Why is this queue not moving?" has an answer.** Paused, no workers, lost locks, rate limit, concurrency limit, repeated stalls: checked for you.
-- **AI agents can read it, safely.** A built-in [MCP](https://modelcontextprotocol.io) endpoint gives Claude Code, Cursor or your own agent read-only tools, with private data hidden and every call audited.
+- **AI agents can read it, safely.** A built-in [MCP](https://modelcontextprotocol.io) endpoint gives Claude Code, Cursor or your own agent tools to investigate, with private data hidden and every call audited. An agent can never change a queue: at most it asks, and a person approves in the dashboard.
 
 ## A tour
 
@@ -91,7 +91,7 @@ Pick one in Settings. Each is a full design, not a colour swap. **Control room**
 - Roles (viewer, operator, admin) and read-only connections
 - Single sign-on with any OpenID Connect provider
 - Audit log of every change and every AI-agent call
-- Read-only MCP endpoint for AI agents, with private fields hidden
+- MCP endpoint for AI agents: read-only tools with private fields hidden, and an Approvals page where a person decides on anything an agent asks to change
 
 **Connect to anything**
 - Several Redis servers, TLS, SSH tunnels
@@ -169,7 +169,7 @@ It is the complete dashboard under that path (UI, API, `/ops/queues/metrics`, it
 
 ![Settings panel listing two agent keys](docs/screenshots/ai-agents.png)
 
-AI assistants (Claude Code, Cursor, VS Code, your own agent) can read your queues through the dashboard's [Model Context Protocol](https://modelcontextprotocol.io) endpoint, `POST /mcp`. It is **read-only**: there are no tools that retry, remove, pause or change anything.
+AI assistants (Claude Code, Cursor, VS Code, your own agent) can read your queues through the dashboard's [Model Context Protocol](https://modelcontextprotocol.io) endpoint, `POST /mcp`. **An agent can never change anything by itself**: there is no tool that retries, removes or pauses. A key can optionally be allowed to *ask* for such an action, and a person approves or rejects each request on the **Approvals** page (see below).
 
 1. As an admin, open **Settings → AI agents** and create a key. You can limit it to some connections and give it an expiry. The key (`bma_…`) is shown once and stored only as a hash.
 2. Point your MCP client at `https://<your-host>/mcp` with the key as a Bearer token:
@@ -193,6 +193,18 @@ The tools answer questions rather than hand over raw job lists:
 | `queue_health` | why a queue is not moving (paused, no workers, lost locks, limits, stalls) |
 | `get_job`, `get_job_logs`, `find_job` | one job: attempts, errors, timeline, payload, logs |
 | `slo_status` | whether each queue meets its objectives |
+| `request_action`, `get_request` | only for keys allowed to ask: file a request for a person to approve, and check its outcome |
+
+### Approvals: agents ask, a person decides
+
+Tick **May ask for actions** when creating a key and the agent gets one more ability: `request_action`. It can ask to retry or delete up to 100 named jobs, or to pause or resume a queue, and must say why.
+
+- **Asking changes nothing.** The request waits on the **Approvals** page (the sidebar shows how many are waiting) and expires after 24 hours.
+- **You see facts, not the agent's story.** The dashboard reads the jobs itself: how many exist, how many are failed, which failure causes, and whether a retry is unlikely to help. The agent's reason is shown separately, labelled as its own words.
+- **Approving runs exactly what was stored, once.** Two people approving at the same moment run it once. Operators and admins can decide; a read-only connection cannot be acted on.
+- **Everything is in the audit log**: who asked, who approved or rejected, and the outcome.
+
+This is deliberately inside the dashboard. Many AI clients run tools without asking their user, so an approval step on the client side cannot be relied on.
 
 What protects you:
 
@@ -328,7 +340,8 @@ data/       Local SQLite database (created on first run, never committed)
 
 ### Agent keys (admin) and MCP
 
-- `GET /api/agent-keys`, `POST /api/agent-keys` (`{ name, connectionIds?, expiresInDays? }`, returns the key once), `DELETE /api/agent-keys/:id` (revoke)
+- `GET /api/agent-keys`, `POST /api/agent-keys` (`{ name, connectionIds?, expiresInDays?, scope?: 'read' | 'propose' }`, returns the key once), `DELETE /api/agent-keys/:id` (revoke)
+- `GET /api/agent-requests` (`?status=pending`), `GET /api/agent-requests/count`, `POST /api/agent-requests/:id/approve`, `POST /api/agent-requests/:id/reject` (operator) - what agents asked for, and the decision
 - `POST /mcp` - Model Context Protocol endpoint for AI agents; `Authorization: Bearer <agent key>`
 
 ### Audit Logs

@@ -9,6 +9,7 @@ import QueueBrowser from './QueueBrowser';
 import SettingsPage from './SettingsPage';
 import ProfilePage from './ProfilePage';
 import UsersPage from './UsersPage';
+import ApprovalsPage from './ApprovalsPage';
 import { useConfirm } from './ConfirmDialog';
 import { getCurrentUser } from '../utils/api';
 import { BreadcrumbProvider } from '../utils/breadcrumbs';
@@ -66,6 +67,7 @@ export default function Dashboard({ onLogout }) {
                         <Route path="/settings" element={<SettingsPage />} />
                         <Route path="/profile" element={<ProfilePage />} />
                         <Route path="/users" element={<UsersPage />} />
+                        <Route path="/approvals" element={<ApprovalsPage />} />
                     </Routes>
                 </main>
             </div>

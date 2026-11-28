@@ -311,4 +311,29 @@ db.exec(`
   );
 `);
 
+// Actions an AI agent asked for through /mcp. An agent can never act: it files
+// a request here and a person (operator or admin) approves or rejects it in the
+// dashboard, which then runs exactly what was stored. params and preview are
+// JSON; reason is the agent's own words and is untrusted text.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS agent_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key_id INTEGER NOT NULL,
+    agent_name TEXT NOT NULL,
+    connection_id INTEGER NOT NULL,
+    queue_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    params TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    preview TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    decided_by INTEGER,
+    decided_at INTEGER,
+    result TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_agent_requests_status ON agent_requests (status, created_at);
+`);
+
 export default db;

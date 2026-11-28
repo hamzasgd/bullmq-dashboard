@@ -110,6 +110,13 @@ export const POLICY = [
     ['GET', '/api/agent-keys', 'admin'],
     ['POST', '/api/agent-keys', 'admin'],
     ['DELETE', '/api/agent-keys/:id', 'admin'],
+    // What agents asked for. Deciding needs the role that may do the action by
+    // hand. The connection is not in the path, so a read-only connection is
+    // refused inside the service (and again by the read-only guard).
+    ['GET', '/api/agent-requests', 'viewer'],
+    ['GET', '/api/agent-requests/count', 'viewer'],
+    ['POST', '/api/agent-requests/:id/approve', 'operator'],
+    ['POST', '/api/agent-requests/:id/reject', 'operator'],
 ];
 
 // Literal segments must match exactly; ":name" matches one non-empty segment.

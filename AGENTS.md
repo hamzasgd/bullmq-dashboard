@@ -80,9 +80,14 @@ data/                 local SQLite + secrets. NEVER commit, never print.
 
 ## The MCP endpoint (`server/mcp/`)
 
-- Read-only. Tools return answers (grouped failure causes, health findings), not
-  raw lists. Adding a write tool needs an approval step inside the dashboard first;
-  do not rely on the AI client to ask the person.
+- No tool changes a queue. Tools return answers (grouped failure causes, health
+  findings), not raw lists.
+- An agent that wants a change files a request (`request_action`, only for keys
+  with scope `propose`). `services/AgentRequests.js` stores it; a person approves
+  or rejects it on the Approvals page and the dashboard runs exactly what was
+  stored. Never add a tool that acts directly, and never rely on the AI client
+  to ask its user. A new action goes into `ACTIONS` there, with a server-made
+  preview of what it will touch.
 - Every tool call is authorised against the key's connections and audited.
 - Job payloads are untrusted input written by outside systems. Everything that
   leaves through a tool goes through `redact.js` (emails, phones, names,

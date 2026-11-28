@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import db from '../config/database.js';
 
-// Keys that let an AI agent call /mcp. A key is read-only, may be limited to
+// Keys that let an AI agent call /mcp. A key can look ('read') or look and
+// ask for actions a person approves ('propose'); it may be limited to
 // some connections, may expire, and can be revoked at once. Only its SHA-256
 // is stored (the key is 32 random bytes, so a plain hash is enough).
 
@@ -41,7 +42,12 @@ export function listKeys() {
 }
 
 // Returns the key once, with its public record.
-export function createKey({ name, connectionIds = null, expiresInDays = null, createdBy = null }, now = Date.now()) {
+export const SCOPES = ['read', 'propose'];
+
+// scope 'read': look only. scope 'propose': may also ASK for an action, which a
+// person must approve in the dashboard. No scope lets an agent act by itself.
+export function createKey({ name, connectionIds = null, expiresInDays = null, createdBy = null, scope = 'read' }, now = Date.now()) {
+    if (!SCOPES.includes(scope)) throw fail(400, `scope must be one of: ${SCOPES.join(', ')}`);
     const cleanName = typeof name === 'string' ? name.trim() : '';
     if (!cleanName || cleanName.length > MAX_NAME) throw fail(400, `name is required (at most ${MAX_NAME} characters)`);
 
@@ -66,8 +72,8 @@ export function createKey({ name, connectionIds = null, expiresInDays = null, cr
 
     const key = `${KEY_PREFIX}${randomBytes(32).toString('base64url')}`;
     const id = db.prepare(`INSERT INTO agent_keys (name, key_sha256, key_hint, scope, connection_ids, expires_at, created_by, created_at)
-        VALUES (?, ?, ?, 'read', ?, ?, ?, ?)`)
-        .run(cleanName, sha256(key), key.slice(-4), ids ? JSON.stringify(ids) : null, expiresAt, createdBy, now).lastInsertRowid;
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(cleanName, sha256(key), key.slice(-4), scope, ids ? JSON.stringify(ids) : null, expiresAt, createdBy, now).lastInsertRowid;
     return { key, ...toPublic(db.prepare('SELECT * FROM agent_keys WHERE id = ?').get(id), now) };
 }
 

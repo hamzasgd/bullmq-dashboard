@@ -11,7 +11,7 @@ import { BASE } from '../utils/base';
 export default function AgentKeysSettings() {
     const [keys, setKeys] = useState(null);
     const [connections, setConnections] = useState([]);
-    const [form, setForm] = useState({ name: '', expiresInDays: '90', limited: false, connectionIds: [] });
+    const [form, setForm] = useState({ name: '', expiresInDays: '90', limited: false, connectionIds: [], propose: false });
     const [created, setCreated] = useState(null);
     const [busy, setBusy] = useState(false);
     const { confirm } = useConfirm();
@@ -33,6 +33,7 @@ export default function AgentKeysSettings() {
                 name: form.name,
                 expiresInDays: form.expiresInDays === '' ? null : Number(form.expiresInDays),
                 connectionIds: form.limited ? form.connectionIds : null,
+                scope: form.propose ? 'propose' : 'read',
             });
             setCreated(result);
             setForm({ ...form, name: '' });
@@ -81,7 +82,7 @@ export default function AgentKeysSettings() {
             </h3>
             <p className="text-sm mb-3" style={{ color: 'var(--text-tertiary)' }}>
                 An AI assistant (Claude Code, Cursor, your own agent) can read your queues at <code>{endpoint}</code> with one of these keys.
-                A key can only look: it can find failure causes, see why a queue is stuck and inspect jobs, but it cannot retry, remove or pause anything.
+                A key can find failure causes, see why a queue is stuck and inspect jobs. It can never retry, remove or pause anything by itself; at most it may ask, and a person decides on the Approvals page.
                 Emails, names, addresses and other private fields in job data are hidden from it, and every call is written to the audit log.
             </p>
 
@@ -98,6 +99,12 @@ export default function AgentKeysSettings() {
                         <option value="">Never expires</option>
                     </select>
                     <button type="submit" className="btn btn-primary btn-small" disabled={busy}><KeyRound size={14} /> Create key</button>
+                </div>
+                <div className="text-sm" style={{ marginTop: '0.6rem' }}>
+                    <label style={{ display: 'inline-flex', gap: '0.4rem', alignItems: 'center' }}>
+                        <input type="checkbox" checked={form.propose} onChange={(e) => setForm({ ...form, propose: e.target.checked })} />
+                        May ask for actions (retry, delete, pause, resume). Each one waits on the Approvals page until a person approves it.
+                    </label>
                 </div>
                 {connections.length > 1 && (
                     <div className="text-sm" style={{ marginTop: '0.6rem' }}>
@@ -142,7 +149,7 @@ export default function AgentKeysSettings() {
                 <div className="table-container">
                     <table className="data-table">
                         <thead>
-                            <tr><th>Name</th><th>Key</th><th>Can read</th><th>Status</th><th>Expires</th><th>Last used</th><th /></tr>
+                            <tr><th>Name</th><th>Key</th><th>Can read</th><th>Can</th><th>Status</th><th>Expires</th><th>Last used</th><th /></tr>
                         </thead>
                         <tbody>
                             {keys.map((k) => (
@@ -150,6 +157,7 @@ export default function AgentKeysSettings() {
                                     <td>{k.name}</td>
                                     <td><code>bma_…{k.hint}</code></td>
                                     <td>{k.connectionIds === null ? 'All connections' : k.connectionIds.map(nameOf).join(', ') || 'Nothing'}</td>
+                                    <td>{k.scope === 'propose' ? 'Look, and ask for actions' : 'Look only'}</td>
                                     <td>{status(k)}</td>
                                     <td>{k.expiresAt ? formatTimestamp(k.expiresAt) : 'Never'}</td>
                                     <td>{k.lastUsedAt ? formatTimestamp(k.lastUsedAt) : 'Never'}</td>

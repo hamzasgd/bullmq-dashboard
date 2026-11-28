@@ -13,6 +13,7 @@ import { groupMetaKeys } from '../services/queue/prefixDetect.js';
 import { createHash } from 'node:crypto';
 import { retryAdvice, latestStack, attemptUse, RETRY_TEXT } from '../services/queue/retryAdvice.js';
 import { retryBadge, retryConfirm, unlikelyShare } from '../../src/utils/retryAdvice.js';
+import { previewFacts, approvalWarning, resultText, statusBadge, STATUS_LABEL } from '../../src/utils/approvals.js';
 import { normalizeFailureReason } from '../services/queue/failureReason.js';
 import { groupDuplicates, diffPayloadEvents } from '../services/queue/webhookAnalysis.js';
 import { parseClientList, parseRedisInfo } from '../services/queue/redisInfoParse.js';
@@ -993,4 +994,31 @@ test('retry advice on screen: a badge, and a confirm that must be read when a re
 
     assert.deepEqual(unlikelyShare([{ count: 13, retry: unlikely }, { count: 6, retry: maybe }, { count: 4, retry: null }, { count: 2, retry: unlikely }]), { causes: 2, jobs: 15 });
     assert.deepEqual(unlikelyShare(), { causes: 0, jobs: 0 });
+});
+
+test('approvals page wording: server facts, the warning, and the outcome', () => {
+    const retry = { action: 'retry_jobs', preview: { requested: 9, found: 9, missing: 0, failed: 9, notFailed: 0, retryUnlikely: 9, jobNames: ['refund'] } };
+    assert.deepEqual(previewFacts(retry), ['All 9 jobs were failed when this was asked.', 'Job names: refund.']);
+    assert.equal(approvalWarning(retry), 'A retry is unlikely to help for these jobs: they will most likely fail the same way.');
+
+    const mixed = { action: 'retry_jobs', preview: { requested: 4, found: 3, missing: 1, failed: 2, notFailed: 1, retryUnlikely: 1, jobNames: [] } };
+    assert.deepEqual(previewFacts(mixed), ['2 of 4 jobs were failed when this was asked.', '1 job was not failed and cannot be retried.', '1 job id did not exist.']);
+    assert.match(approvalWarning(mixed), /^A retry is unlikely to help for 1 of these 2 jobs/);
+    assert.equal(approvalWarning({ action: 'retry_jobs', preview: { failed: 3, retryUnlikely: 0 } }), null);
+
+    const remove = { action: 'remove_jobs', preview: { requested: 2, found: 2, missing: 0, failed: 1, notFailed: 1, retryUnlikely: 1, jobNames: [] } };
+    assert.deepEqual(previewFacts(remove), ['2 of 2 jobs existed when this was asked, 1 of them failed.']);
+    assert.equal(approvalWarning(remove), 'Deleted jobs cannot be brought back.');
+    assert.deepEqual(previewFacts({ action: 'pause_queue', preview: null }), []);
+    assert.match(approvalWarning({ action: 'pause_queue' }), /take no new jobs/);
+    assert.equal(approvalWarning({ action: 'resume_queue' }), null);
+
+    assert.equal(resultText({ status: 'executed', result: { requested: 9, succeeded: 9, failed: [] } }), 'Done for all 9 jobs.');
+    assert.equal(resultText({ status: 'executed', result: { requested: 9, succeeded: 7, failed: [{}, {}] } }), 'Done for 7 of 9; 2 could not be changed.');
+    assert.equal(resultText({ status: 'executed', result: { success: true } }), 'Done.');
+    assert.equal(resultText({ status: 'failed', result: { error: 'Redis is down' } }), 'It could not run: Redis is down');
+    assert.equal(resultText({ status: 'rejected' }), 'Rejected. Nothing was changed.');
+    assert.equal(resultText({ status: 'expired' }), 'Nobody decided in time. Nothing was changed.');
+    assert.equal(resultText({ status: 'pending' }), '');
+    for (const status of Object.keys(STATUS_LABEL)) assert.match(statusBadge(status), /^badge badge-/);
 });

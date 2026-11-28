@@ -11,7 +11,8 @@ const { default: express } = await import('express');
 const { default: db } = await import('../config/database.js');
 const { redactPayload, maskText, maskDeep, isPrivateKey, HIDDEN } = await import('../mcp/redact.js');
 const { handleMessage, ToolError, ERR, MODERN_VERSION, decodeHeaderValue } = await import('../mcp/protocol.js');
-const { TOOLS, createToolset } = await import('../mcp/tools.js');
+const { TOOLS, REQUEST_TOOLS, createToolset } = await import('../mcp/tools.js');
+const { createAgentRequests, summarizeJobs, describeAction, cleanJobIds, RequestError, ACTIONS, MAX_JOBS, MAX_PENDING_PER_KEY, TTL_MS } = await import('../services/AgentRequests.js');
 const { createKey, revokeKey, verifyKey, listKeys, mayRead } = await import('../services/AgentKeys.js');
 const { createMcpRouter, originAllowed } = await import('../mcp/router.js');
 
@@ -324,4 +325,150 @@ test('HTTP /mcp: needs a key, answers JSON, audits every tool call, refuses othe
     assert.equal(originAllowed('http://a:1', 'a:1'), true);
     assert.equal(originAllowed('https://b', 'a:1', 'https://b, https://c'), true);
     assert.equal(originAllowed('nonsense', 'a:1'), false);
+});
+
+// --- asking for actions --------------------------------------------------------
+
+test('requests: what a person is shown is worked out by the server', () => {
+    assert.equal(describeAction('retry_jobs', 'orders', 9), 'Retry 9 jobs in orders');
+    assert.equal(describeAction('remove_jobs', 'orders', 1), 'Permanently delete 1 job from orders');
+    assert.equal(describeAction('pause_queue', 'orders'), 'Pause orders');
+    assert.equal(describeAction('resume_queue', 'orders'), 'Resume orders');
+
+    const unlikely = { verdict: 'unlikely', basis: 'error-kind', text: 't' };
+    const s = summarizeJobs([
+        { id: '1', exists: true, failed: true, name: 'sync', reason: 'Order 1 not found', retry: unlikely },
+        { id: '2', exists: true, failed: true, name: 'sync', reason: 'Order 2 not found', retry: unlikely },
+        { id: '3', exists: true, failed: true, name: 'mail', reason: 'Mailbox ada@example.com is full', retry: null },
+        { id: '4', exists: true, failed: false, name: 'sync', reason: null, retry: null },
+        { id: '5', exists: false, failed: false, name: null, reason: null, retry: null },
+    ]);
+    assert.deepEqual({ ...s, causes: undefined }, { requested: 5, found: 4, missing: 1, failed: 3, notFailed: 1, retryUnlikely: 2, jobNames: ['sync', 'mail'], causes: undefined });
+    assert.deepEqual(s.causes.map((c) => [c.cause, c.count]), [['Order <n> not found', 2], ['Mailbox <email> is full', 1]]);
+    assert.ok(!JSON.stringify(s).includes('example.com'));
+
+    assert.deepEqual(cleanJobIds(['7', 7, ' 8 ']), ['7', '8']);
+    for (const bad of [[], 'x', null, [''], [{}], Array.from({ length: MAX_JOBS + 1 }, (_, i) => String(i))]) {
+        assert.throws(() => cleanJobIds(bad), RequestError, JSON.stringify(bad)?.slice(0, 30));
+    }
+    assert.deepEqual(Object.keys(ACTIONS), ['retry_jobs', 'remove_jobs', 'pause_queue', 'resume_queue']);
+});
+
+test('requests: only a key that may ask sees the request tools, and asking changes nothing', async () => {
+    db.prepare("INSERT OR IGNORE INTO connections (id, name, host, port) VALUES (1, 'prod', 'h', 6379)").run();
+    db.prepare("INSERT OR REPLACE INTO connections (id, name, host, port, read_only) VALUES (3, 'locked', 'h', 6379, 1)").run();
+    db.prepare("INSERT OR IGNORE INTO users (id, username, password) VALUES (50, 'olive', 'x'), (51, 'omar', 'x')").run();
+    const ran = [];
+    const audited = [];
+    const jobs = { 1: true, 2: true, 3: false };
+    const queueManager = {
+        previewJobs: async (id, queue, config, ids) => ids.map((jid) => ({
+            id: jid, exists: jid in jobs, failed: Boolean(jobs[jid]), name: 'sync', reason: jobs[jid] ? `Order ${jid} not found` : null,
+            retry: jobs[jid] ? { verdict: 'unlikely', basis: 'error-kind', text: 't' } : null,
+        })),
+        bulkJobAction: async (id, queue, config, action, ids) => { ran.push([action, queue, ids]); return { requested: ids.length, succeeded: ids.length, failed: [] }; },
+        pauseQueue: async (id, queue) => { ran.push(['pause', queue]); return { success: true }; },
+        resumeQueue: async () => { throw new Error('connect ECONNREFUSED redis.internal password=hunter2 a@b.io'); },
+    };
+    const requests = createAgentRequests({ db, queueManager, audit: (userId, action, details) => audited.push([userId, action, details]) });
+    const toolset = createToolset({ db, mayRead, queueManager, sloService: {}, requests });
+    const reader = { id: 901, name: 'reader', scope: 'read', connectionIds: null };
+    const asker = { id: 902, name: 'asker', scope: 'propose', connectionIds: [1, 3] };
+    const reason = 'These three failed during the outage, which is over.';
+
+    // Tool list and calls by scope.
+    assert.equal(toolset.toolsFor(reader).length, TOOLS.length);
+    assert.deepEqual(toolset.toolsFor(asker).slice(TOOLS.length).map((t) => t.name), REQUEST_TOOLS.map((t) => t.name));
+    assert.equal(REQUEST_TOOLS.find((t) => t.name === 'request_action').annotations.readOnlyHint, false);
+    const refused = await toolset.call(reader, 'request_action', { connectionId: 1, queue: 'orders', action: 'pause_queue', reason }).catch((e) => e);
+    assert.ok(refused instanceof ToolError);
+    assert.match(refused.message, /can only read/);
+
+    // Filing a request stores it and runs nothing.
+    const filed = await toolset.call(asker, 'request_action', { connectionId: 1, queue: 'orders', action: 'retry_jobs', jobIds: ['1', '2', '3', '404'], reason });
+    assert.equal(filed.status, 'pending');
+    assert.match(filed.message, /Nothing has changed yet/);
+    assert.equal(filed.preview.failed, 2);
+    assert.equal(filed.preview.notFailed, 1);
+    assert.equal(filed.preview.missing, 1);
+    assert.equal(filed.preview.retryUnlikely, 2);
+    assert.deepEqual(ran, [], 'nothing ran');
+    assert.equal(requests.pendingCount(), 1);
+
+    // Bad requests are refused in words.
+    const ask = (args) => toolset.call(asker, 'request_action', { connectionId: 1, queue: 'orders', reason, ...args }).catch((e) => e);
+    for (const [args, pattern] of [
+        [{ action: 'obliterate' }, /must be one of/],
+        [{ action: 'retry_jobs' }, /jobIds must be a non-empty list/],
+        [{ action: 'retry_jobs', jobIds: ['3'] }, /None of those jobs is failed/],
+        [{ action: 'remove_jobs', jobIds: ['404'] }, /None of those 1 job ids exist/],
+        [{ action: 'pause_queue', jobIds: ['1'] }, /takes no jobIds/],
+        [{ action: 'pause_queue', reason: 'short' }, /reason is required/],
+        [{ action: 'pause_queue', connectionId: 3 }, /read-only/],
+        [{ action: 'pause_queue', connectionId: 2 }, /may not read it/],
+    ]) {
+        const out = await ask(args);
+        assert.ok(out instanceof ToolError, JSON.stringify(args));
+        assert.match(out.message, pattern);
+    }
+    assert.deepEqual(ran, []);
+
+    // The agent can follow its own request, another key cannot.
+    assert.equal((await toolset.call(asker, 'get_request', { requestId: filed.requestId })).status, 'pending');
+    assert.ok((await toolset.call({ ...asker, id: 903 }, 'get_request', { requestId: filed.requestId }).catch((e) => e)) instanceof ToolError);
+
+    // A person approves: it runs exactly what was stored, once.
+    const olive = { id: 50, username: 'olive' };
+    const done = await requests.approve(filed.requestId, olive);
+    assert.equal(done.status, 'executed');
+    assert.equal(done.decidedBy, 'olive');
+    assert.deepEqual(ran, [['retry', 'orders', ['1', '2', '3', '404']]]);
+    await assert.rejects(() => requests.approve(filed.requestId, olive), /already executed/);
+    assert.throws(() => requests.reject(filed.requestId, olive), /already executed/);
+    assert.equal(ran.length, 1, 'never twice');
+    assert.equal((await toolset.call(asker, 'get_request', { requestId: filed.requestId })).result.succeeded, 4);
+
+    // Two approvals at the same moment: one wins.
+    const paused = await ask({ action: 'pause_queue' });
+    const race = await Promise.allSettled([requests.approve(paused.requestId, olive), requests.approve(paused.requestId, { id: 51, username: 'omar' })]);
+    assert.deepEqual(race.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    assert.equal(ran.filter((r) => r[0] === 'pause').length, 1);
+
+    // Rejected and expired requests never run.
+    const second = await ask({ action: 'remove_jobs', jobIds: ['1'] });
+    assert.equal(requests.reject(second.requestId, olive).status, 'rejected');
+    await assert.rejects(() => requests.approve(second.requestId, olive), /already rejected/);
+    const third = await ask({ action: 'remove_jobs', jobIds: ['1'] });
+    await assert.rejects(() => requests.approve(third.requestId, olive, Date.now() + TTL_MS + 1), /already expired/);
+    assert.equal(ran.filter((r) => r[0] === 'remove').length, 0);
+
+    // A failure while running is recorded without leaking details.
+    const fourth = await ask({ action: 'resume_queue' });
+    const failed = await requests.approve(fourth.requestId, olive);
+    assert.equal(failed.status, 'failed');
+    assert.ok(!JSON.stringify(failed).includes('a@b.io'));
+
+    // The connection became read-only while the request waited.
+    const fifth = await ask({ action: 'pause_queue' });
+    db.prepare('UPDATE connections SET read_only = 1 WHERE id = 1').run();
+    await assert.rejects(() => requests.approve(fifth.requestId, olive), /read-only now/);
+    assert.equal(requests.list({ status: 'pending' }).some((r) => r.id === fifth.requestId), true, 'still waiting, not consumed');
+    db.prepare('UPDATE connections SET read_only = 0 WHERE id = 1').run();
+
+    // A key cannot flood the page.
+    for (let i = requests.list({ status: 'pending' }).length; i < MAX_PENDING_PER_KEY; i++) await ask({ action: 'pause_queue' });
+    assert.match((await ask({ action: 'pause_queue' })).message, /requests waiting for a person/);
+
+    assert.ok(audited.some(([userId, action]) => userId === null && action === 'agent.request.create'));
+    assert.ok(audited.some(([userId, action, d]) => userId === 50 && action === 'agent.request.approve' && d.outcome === 'executed'));
+    assert.ok(audited.some(([userId, action]) => userId === 50 && action === 'agent.request.reject'));
+});
+
+test('agent keys: a key may ask only when it was created to', () => {
+    assert.equal(createKey({ name: 'looker' }).scope, 'read', 'look-only unless asked for');
+    const asker = createKey({ name: 'asker', scope: 'propose' });
+    assert.equal(asker.scope, 'propose');
+    assert.equal(verifyKey(`Bearer ${asker.key}`).scope, 'propose');
+    assert.throws(() => createKey({ name: 'x', scope: 'write' }), /scope must be one of/);
+    assert.throws(() => createKey({ name: 'x', scope: 'admin' }), /scope must be one of/);
 });

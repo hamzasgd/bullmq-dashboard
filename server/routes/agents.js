@@ -19,10 +19,10 @@ router.get('/', route(() => listKeys()));
 // { name, connectionIds?: number[], expiresInDays?: number }. The key itself is
 // only ever returned here.
 router.post('/', route((req) => {
-    const { name, connectionIds, expiresInDays } = req.body || {};
-    const created = createKey({ name, connectionIds, expiresInDays, createdBy: req.user.id });
+    const { name, connectionIds, expiresInDays, scope } = req.body || {};
+    const created = createKey({ name, connectionIds, expiresInDays, scope, createdBy: req.user.id });
     logAudit(req.user.id, 'agent_key.create', {
-        keyId: created.id, name: created.name, connectionIds: created.connectionIds, expiresAt: created.expiresAt,
+        keyId: created.id, name: created.name, scope: created.scope, connectionIds: created.connectionIds, expiresAt: created.expiresAt,
     });
     return created;
 }));
