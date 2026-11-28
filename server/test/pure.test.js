@@ -356,7 +356,7 @@ test('readJobField: data paths, @name and @data', () => {
 test('profiles: presets, validation and normalisation', () => {
     assert.deepEqual(presetProfile('generic'), {
         preset: 'generic', dedupField: '@data', entityField: '', topicField: '@name',
-        payloadField: '', orderByPath: '', significantFields: [], noiseKeys: ['updated_at', 'updatedAt'],
+        payloadField: '', orderByPath: '', significantFields: [], noiseKeys: ['updated_at', 'updatedAt'], columns: [],
     });
     // The Shopify preset is exactly the behaviour from before profiles existed.
     const shopify = presetProfile('shopify-webhook');
@@ -1087,4 +1087,67 @@ test('known causes on screen: scope in words, the form, and notes for failures n
     const notes = [{ id: 1, queuePattern: 'orders' }, { id: 2, queuePattern: '*' }, { id: 3, queuePattern: 'emails' }];
     assert.deepEqual(notesNotSeen(notes, [{ known: { id: 1 } }, { known: null }], 'orders').map((n) => n.id), [2]);
     assert.deepEqual(notesNotSeen(), []);
+});
+
+
+// --- Job-list columns picked from the job data --------------------------------
+import { readPath, cellText, columnLabel, parseColumns, suggestColumns } from '../../src/utils/jobColumns.js';
+import { normalizeProfile as normalizeProfileForColumns, presetProfile as presetForColumns, PRESETS as PRESETS_FOR_COLUMNS } from '../services/queue/profiles.js';
+
+test('columns: no preset shows a column by itself', () => {
+    for (const name of Object.keys(PRESETS_FOR_COLUMNS)) {
+        assert.deepEqual(presetForColumns(name).columns, [], name);
+    }
+});
+
+test('columns: the profile keeps valid paths and refuses bad ones', () => {
+    assert.deepEqual(normalizeProfileForColumns({ columns: [' tenant ', 'customer.id', 'tenant'] }).profile.columns, ['tenant', 'customer.id']);
+    assert.match(normalizeProfileForColumns({ columns: ['a b'] }).error, /not a field path/);
+    assert.match(normalizeProfileForColumns({ columns: ['@name'] }).error, /not a field path/);
+    assert.match(normalizeProfileForColumns({ columns: ['a', 'b', 'c', 'd', 'e'] }).error, /at most 4/);
+    assert.match(normalizeProfileForColumns({ columns: 'tenant' }).error, /must be a list/);
+});
+
+test('columns: readPath reads nested fields and never walks into prototypes', () => {
+    const data = { tenant: 'acme', customer: { id: 7 }, list: [1, 2] };
+    assert.equal(readPath(data, 'tenant'), 'acme');
+    assert.equal(readPath(data, 'customer.id'), 7);
+    assert.equal(readPath(data, 'customer.missing'), undefined);
+    assert.equal(readPath(data, 'list.length'), undefined);
+    assert.equal(readPath(data, 'constructor'), undefined);
+    assert.equal(readPath(null, 'tenant'), undefined);
+});
+
+test('columns: cell text is short and plain', () => {
+    assert.equal(cellText(undefined), null);
+    assert.equal(cellText(''), null);
+    assert.equal(cellText(0), '0');
+    assert.equal(cellText(false), 'false');
+    assert.equal(cellText({ a: 1 }), '{...}');
+    assert.equal(cellText([1, 2, 3]), '[3 items]');
+    assert.equal(cellText('x'.repeat(100)).length, 48);
+    assert.equal(columnLabel('payload.customer.id'), 'customer.id');
+});
+
+test('columns: parseColumns explains what is wrong', () => {
+    assert.deepEqual(parseColumns('tenant, customer.id, tenant').columns, ['tenant', 'customer.id']);
+    assert.deepEqual(parseColumns('  ').columns, []);
+    assert.match(parseColumns('a, b, c, d, e').error, /at most 4/);
+    assert.match(parseColumns('first name').error, /not a field path/);
+});
+
+test('columns: suggestions prefer fields that repeat across jobs', () => {
+    const jobs = [
+        { data: { id: 'a1', tenant: 'acme', meta: { region: 'eu' }, body: 'x'.repeat(200) } },
+        { data: { id: 'a2', tenant: 'acme', meta: { region: 'eu' }, rare: 1 } },
+        { data: { id: 'a3', tenant: 'globex', meta: { region: 'us' } } },
+        { data: 'not an object' },
+    ];
+    const found = suggestColumns(jobs);
+    assert.deepEqual(found.slice(0, 2).sort(), ['meta.region', 'tenant']);
+    assert.ok(found.includes('id'));
+    assert.ok(!found.includes('body'), 'long text is not a column');
+    assert.ok(!found.includes('rare'), 'a field in under half of the jobs is not offered');
+    assert.ok(!suggestColumns(jobs, ['tenant']).includes('tenant'));
+    assert.deepEqual(suggestColumns([]), []);
 });

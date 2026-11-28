@@ -77,6 +77,11 @@ data/                 local SQLite + secrets. NEVER commit, never print.
    not hard-code colours, gradients, glow or blur in components.
 10. **Words on screen are plain.** Say what a number means ("3 queues are waiting
     on one stuck job"), not only the number.
+11. **Generic for every BullMQ app.** Never read a payload field by a name that
+    only one app uses (`shop`, `orderId`, ...), in the server or the UI. Anything
+    read from job data comes from a path a person picked for that queue (the
+    queue profile, `services/queue/profiles.js`). Presets are fine when they are
+    a choice; a column, filter or label forced on every queue is not.
 
 ## The MCP endpoint (`server/mcp/`)
 

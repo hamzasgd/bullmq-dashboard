@@ -164,7 +164,8 @@ function ProfileEditor({ connectionId, queueName, onSaved, onClose }) {
         if (name === 'custom') {
             setDraft({ ...draft, preset: 'custom' });
         } else {
-            setDraft(toDraft(state.presets[name]));
+            // Picked job-list columns belong to the queue, not the preset.
+            setDraft({ ...toDraft(state.presets[name]), columns: draft.columns || [] });
         }
     };
 

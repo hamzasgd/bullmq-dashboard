@@ -6,9 +6,11 @@ import { useToast } from './Toast';
 import FailureTriage from './FailureTriage';
 import JobInspector from './JobInspector';
 import { usePermissions } from '../utils/permissions';
+import JobColumnsPicker from './JobColumnsPicker';
+import { readPath, cellText, columnLabel } from '../utils/jobColumns';
 
 export default function JobList({ connectionId, queueName, onJobAction, refreshKey = 0, counts = null, initialState = 'waiting' }) {
-    const { canOperate } = usePermissions();
+    const { canOperate, isAdmin } = usePermissions();
     const writable = canOperate(connectionId);
     const [jobs, setJobs] = useState([]);
     const [selectedState, setSelectedState] = useState(initialState);
@@ -23,8 +25,27 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
     // Bumped after single-job actions so the failure grouping re-reads Redis
     const [failureRefreshKey, setFailureRefreshKey] = useState(0);
     const pageSize = 25;
+    // The queue's profile: holds the job-data fields picked as extra columns.
+    const [profile, setProfile] = useState(null);
+    const columns = profile?.columns || [];
     const { confirm } = useConfirm();
     const toast = useToast();
+
+    useEffect(() => {
+        let alive = true;
+        setProfile(null);
+        if (!connectionId || !queueName) return undefined;
+        api.getQueueProfile(connectionId, queueName)
+            .then((result) => { if (alive) setProfile(result.profile); })
+            .catch(() => { /* the list still works without extra columns */ });
+        return () => { alive = false; };
+    }, [connectionId, queueName]);
+
+    const saveColumns = async (next) => {
+        const result = await api.saveQueueProfile(connectionId, queueName, { ...profile, columns: next });
+        setProfile(result.profile);
+        toast.success(next.length ? 'Columns saved' : 'Columns removed');
+    };
 
     // Debounce search
     useEffect(() => {
@@ -194,10 +215,6 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
         });
     };
 
-    const getShopDomain = (job) => {
-        return job.data?.shopDomain || job.data?.shop || null;
-    };
-
     return (
         <div className="card mb-4">
             {/* Search and Filters Bar */}
@@ -326,6 +343,10 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                 />
             )}
 
+            {profile && (
+                <JobColumnsPicker columns={columns} jobs={jobs} canEdit={isAdmin} onSave={saveColumns} />
+            )}
+
             {filteredJobs.length === 0 && !loading ? (
                 <div className="text-center" style={{ padding: '2rem', color: 'var(--text-tertiary)' }}>
                     No {selectedState} jobs matching filters
@@ -337,7 +358,7 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                             <thead>
                                 <tr>
                                     <th>ID</th>
-                                    <th>Shop</th>
+                                    {columns.map((path) => <th key={path} title={path}>{columnLabel(path)}</th>)}
                                     <th>Name</th>
                                     <th>Progress</th>
                                     <th>Attempts</th>
@@ -359,7 +380,8 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                                                     width: '60px'
                                                 }} />
                                             </td>
-                                            <td>
+                                            {columns.map((path) => (
+                                            <td key={path}>
                                                 <div style={{
                                                     height: '1rem',
                                                     background: 'var(--bg-tertiary)',
@@ -369,6 +391,7 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                                                     width: '80px'
                                                 }} />
                                             </td>
+                                            ))}
                                             <td>
                                                 <div style={{
                                                     height: '1rem',
@@ -426,7 +449,6 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                                         const displayProgress = (selectedState === 'completed' && (!job.progress || job.progress === 0))
                                             ? 100
                                             : job.progress;
-                                        const shop = getShopDomain(job);
 
                                         return (
                                             <tr key={job.id}>
@@ -438,15 +460,16 @@ export default function JobList({ connectionId, queueName, onJobAction, refreshK
                                                         {job.id}
                                                     </code>
                                                 </td>
-                                                <td>
-                                                    {shop ? (
-                                                        <span className="badge badge-info" style={{ fontSize: '0.8125rem' }}>
-                                                            {shop}
-                                                        </span>
-                                                    ) : (
-                                                        <span style={{ color: 'var(--text-tertiary)' }}>-</span>
-                                                    )}
-                                                </td>
+                                                {columns.map((path) => {
+                                                    const text = cellText(readPath(job.data, path));
+                                                    return (
+                                                        <td key={path}>
+                                                            {text !== null
+                                                                ? <span className="badge badge-info" style={{ fontSize: '0.8125rem' }}>{text}</span>
+                                                                : <span style={{ color: 'var(--text-tertiary)' }}>-</span>}
+                                                        </td>
+                                                    );
+                                                })}
                                                 <td>{job.name || 'N/A'}</td>
                                                 <td>
                                                     {typeof displayProgress === 'number' ? (

@@ -3,7 +3,7 @@
 // The real components and the real stylesheet, fed with fixed numbers, so each
 // look can be checked without a login or a Redis. It is not part of the build
 // (index.html is the only entry). The fixture is a real moment: production,
-// 2026-11-27 21:50 UTC, one order lane blocked behind a single job.
+// 2026-11-27 21:50 UTC, one lane blocked behind a single job.
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { Home, Cable, Settings, Users, User, BarChart3, ListTodo, Layers, Gauge, TrendingUp, Target, Bell, Search, Edit, Trash2, RotateCw } from 'lucide-react';
@@ -148,7 +148,7 @@ function Specimen() {
                         <div className="card">
                             <h3>Failure causes</h3>
                             <p className="text-sm" style={{ color: 'var(--text-tertiary)' }}>1 distinct cause across 6 sampled of 6 failed</p>
-                            <div className="alert alert-error mt-2">Order 19076815585507 is not in the local database yet</div>
+                            <div className="alert alert-error mt-2">Record 4411 is not in the local database yet</div>
                             <div className="alert alert-info">Messages are normalized so the same bug groups together.</div>
                             <div className="flex gap-1 mt-2" style={{ flexWrap: 'wrap' }}>
                                 <button className="btn btn-primary"><RotateCw size={16} /> Retry all 6</button>
@@ -163,16 +163,16 @@ function Specimen() {
                             <div className="form-group"><label className="form-label" htmlFor="sp-name">Name</label><input id="sp-name" className="form-input" defaultValue="Production" /></div>
                             <div className="form-group"><label className="form-label" htmlFor="sp-tz">Show times in</label><select id="sp-tz" className="form-select"><option>My local time</option><option>UTC</option></select></div>
                             <label className="flex gap-1 items-center text-sm"><input type="checkbox" className="form-checkbox" defaultChecked /> Read-only: nothing in this Redis can be changed</label>
-                            <pre className="mt-2"><code>{'{ "shop": "example.myshopify.com", "webhookTopic": "ORDERS_UPDATED" }'}</code></pre>
+                            <pre className="mt-2"><code>{'{ "tenant": "acme", "event": "invoice.paid" }'}</code></pre>
                         </div>
                     </div>
                     <div className="table-container">
                         <table className="data-table">
-                            <thead><tr><th>ID</th><th>Shop</th><th>Name</th><th className="num">Attempts</th><th>Timestamp</th><th>Actions</th></tr></thead>
+                            <thead><tr><th>ID</th><th>tenant</th><th>Name</th><th className="num">Attempts</th><th>Timestamp</th><th>Actions</th></tr></thead>
                             <tbody>
                                 {['007b1a8b-2651', '2d0cfa69-db24', 'f67d09b7-e372'].map((id) => (
                                     <tr key={id}>
-                                        <td><code>REFUNDS_CREATE-{id}</code></td><td><span className="badge badge-info">example.myshopify.com</span></td><td>refund-create-process</td>
+                                        <td><code>invoice-{id}</code></td><td><span className="badge badge-info">acme</span></td><td>send-invoice</td>
                                         <td className="num">8</td><td>27 Nov 2026, 19:32:06</td>
                                         <td><div className="flex gap-1"><button className="btn btn-success btn-small" aria-label="Retry"><RotateCw size={14} /></button><button className="btn btn-danger btn-small" aria-label="Delete"><Trash2 size={14} /></button></div></td>
                                     </tr>

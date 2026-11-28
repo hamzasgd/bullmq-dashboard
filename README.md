@@ -289,6 +289,8 @@ Open a queue's throughput details and use **Scan** to sample its pending and fai
 
 **Profile** chooses which job fields those checks read. Paths are dotted paths into the job's data (`user.id`), plus two special values: `@name` (the job name) and `@data` (a hash of the whole payload). With no saved profile, the dashboard samples the queue and picks a preset: **Shopify webhook** for jobs shaped like `{ webhookId, webhookTopic, payload }`, otherwise **Generic**.
 
+**Columns from the job data.** The job list shows no payload field by default. An admin can pick up to 4 fields per queue (dotted paths such as `tenant` or `customer.id`) and they show as columns for everyone. The picker offers fields it finds in the jobs on the page.
+
 ## Configuration
 
 Everything is set with environment variables; [.env.example](./.env.example) lists them all with comments.
