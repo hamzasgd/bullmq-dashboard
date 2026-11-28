@@ -2,6 +2,7 @@
 // from the events stream, attempts with their errors, logs, and its place in
 // a flow (parent chain and children). Read-only except the actions at the end.
 import connectionManager from '../ConnectionManager.js';
+import { retryAdvice, latestStack, attemptUse } from './retryAdvice.js';
 import { queueKey, resolvePrefix } from './keys.js';
 import {
     parseStreamEntries, streamIdTime, buildAttempts, buildTimeline, parseJobKey, copyableOpts,
@@ -126,8 +127,13 @@ export const inspectorMethods = {
 
         const stream = await readJobEvents(redis, prefix, queueName, info);
         const { attempts, source } = buildAttempts(info, stream.events);
+        // Only a failed job can be retried from here; say whether that is worth it.
+        const retry = state === 'failed'
+            ? retryAdvice({ reason: info.failedReason, stack: latestStack(info.stacktrace), total: 1, ...attemptUse(info.attemptsMade, info.maxAttempts) })
+            : null;
         return {
             job: info,
+            retry,
             timeline: buildTimeline(info, stream.events),
             attempts,
             attemptsSource: source,

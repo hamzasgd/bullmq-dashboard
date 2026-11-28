@@ -66,7 +66,7 @@ export function ConfirmProvider({ children }) {
                         </div>
 
                         <div style={{ marginBottom: '1.5rem' }}>
-                            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', whiteSpace: 'pre-line' }}>
                                 {confirmState.message}
                             </p>
                             {confirmState.requireText && (

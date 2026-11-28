@@ -552,6 +552,7 @@ progress {
 .alert-success { border-left-color: var(--tone-good); background: var(--tint-good); color: var(--tone-good); }
 .alert-error { border-left-color: var(--tone-bad); background: var(--tint-bad); color: var(--tone-bad); }
 .alert-info { border-left-color: var(--tone-info); background: var(--tint-info); color: var(--tone-info); }
+.alert-warning { border-left-color: var(--tone-warn); background: var(--tint-warn); color: var(--tone-warn); }
 
 /* ---------- 7. Tables ---------- */
 

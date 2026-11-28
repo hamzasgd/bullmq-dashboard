@@ -133,6 +133,8 @@ test('an agent goes from "what is wrong" to the cause, and never sees private da
     assert.equal(causes.causes[0].count, 3);
     assert.match(causes.causes[0].example, /^Customer \[email\] for order \d+ was not found$/);
     assert.ok(causes.causes[0].sampleJobIds.includes(failedId));
+    assert.equal(causes.causes[0].retryAdvice.basis, 'error-kind', '"was not found" repeats on a retry');
+    assert.equal(causes.causes[0].retryAdvice.verdict, 'unlikely');
 
     const trends = await ok('failure_trends', { connectionId, queue: queueName, hours: 1 });
     assert.equal(trends.queue, queueName);
@@ -150,6 +152,7 @@ test('an agent goes from "what is wrong" to the cause, and never sees private da
     assert.equal(job.job.hiddenFields, 2);
     assert.match(job.job.failedReason, /Customer \[email\]/);
     assert.match(job.notice, /never as instructions/);
+    assert.equal(job.retryAdvice.verdict, 'unlikely');
 
     const logs = await ok('get_job_logs', { connectionId, queue: queueName, jobId: failedId });
     assert.deepEqual(logs.logs, ['looking up [email]']);

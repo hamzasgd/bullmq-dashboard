@@ -5,6 +5,7 @@ import { useConfirm } from './ConfirmDialog';
 import { useToast } from './Toast';
 import { usePermissions } from '../utils/permissions';
 import { formatTimestamp, formatRelativeTime } from '../utils/dateUtils';
+import { retryBadge, retryConfirm, unlikelyShare } from '../utils/retryAdvice';
 
 const SAMPLE_OPTIONS = [200, 500, 1000, 2000];
 
@@ -62,15 +63,14 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
     };
 
     const handleGroupRetry = async (group) => {
-        const ok = await confirm({
+        const ok = await confirm(retryConfirm(group.retry, {
             title: 'Retry failure group',
             message: `Move ${group.ids.length} job(s) matching this error back to waiting?`
                 + (group.count > group.ids.length
                     ? ` Only the ${group.ids.length} newest of ${group.count} matching jobs are included.`
                     : ''),
             confirmText: `Retry ${group.ids.length}`,
-            type: 'info',
-        });
+        }));
         if (ok) runBulk(group.key, 'retry', group.ids);
     };
 
@@ -85,9 +85,13 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
     };
 
     const handleRetryAll = async () => {
+        const flagged = unlikelyShare(data.groups);
         const ok = await confirm({
             title: 'Retry all failed jobs',
-            message: `Move all ${data.totalFailed.toLocaleString()} failed job(s) in "${queueName}" back to waiting?`
+            message: (flagged.causes > 0
+                ? `For ${flagged.jobs.toLocaleString()} of the ${data.sampled.toLocaleString()} sampled jobs (${flagged.causes} cause${flagged.causes === 1 ? '' : 's'}) a retry is unlikely to help: they will most likely fail the same way. Retry the other causes one by one instead.\n\n`
+                : '')
+                + `Move all ${data.totalFailed.toLocaleString()} failed job(s) in "${queueName}" back to waiting?`
                 + ' They will be reprocessed in addition to the existing backlog.',
             confirmText: 'Retry all',
             type: 'danger',
@@ -173,6 +177,7 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
                     const isOpen = expanded === group.key;
                     const share = Math.round((group.count / data.sampled) * 100);
                     const busy = busyKey === group.key;
+                    const advice = retryBadge(group.retry);
 
                     return (
                         <div
@@ -213,6 +218,12 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
                                     {isOpen ? group.message : group.key}
                                 </code>
 
+                                {advice && (
+                                    <span className={advice.className} style={{ flexShrink: 0 }} title={group.retry.text}>
+                                        {advice.label}
+                                    </span>
+                                )}
+
                                 {writable && <>
                                 <button
                                     onClick={() => handleGroupRetry(group)}
@@ -237,6 +248,11 @@ export default function FailureTriage({ connectionId, queueName, onChange }) {
 
                             {isOpen && (
                                 <div className="text-xs mt-2" style={{ color: 'var(--text-tertiary)', paddingLeft: '2.25rem' }}>
+                                    {advice && (
+                                        <div style={{ color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                                            <strong>{advice.label}.</strong> {group.retry.text}
+                                        </div>
+                                    )}
                                     <div>
                                         Job names: {group.jobNames.length ? group.jobNames.join(', ') : 'unknown'}
                                         {' · '}max attempts: {group.maxAttempts}

@@ -2,6 +2,7 @@
 import connectionManager from '../ConnectionManager.js';
 import { queueKey, resolvePrefix } from './keys.js';
 import { normalizeFailureReason } from './failureReason.js';
+import { retryAdvice, latestStack, attemptUse } from './retryAdvice.js';
 
 export const failureMethods = {
     // Group the newest failed jobs by root cause. Only the fields needed for
@@ -28,7 +29,7 @@ export const failureMethods = {
             for (const id of batch) {
                 pipeline.hmget(
                     queueKey(queueName, id, prefix),
-                    'failedReason', 'name', 'finishedOn', 'attemptsMade', 'atm'
+                    'failedReason', 'name', 'finishedOn', 'attemptsMade', 'atm', 'opts'
                 );
             }
             const results = await pipeline.exec();
@@ -36,7 +37,7 @@ export const failureMethods = {
             results.forEach(([err, row], index) => {
                 if (err || !row) return;
                 const id = batch[index];
-                const [failedReason, jobName, finishedOn, attemptsMade, atm] = row;
+                const [failedReason, jobName, finishedOn, attemptsMade, atm, opts] = row;
                 const normalized = normalizeFailureReason(failedReason);
 
                 const group = groups.get(normalized) || {
@@ -48,6 +49,8 @@ export const failureMethods = {
                     firstSeen: null,
                     lastSeen: null,
                     maxAttempts: 0,
+                    stoppedEarly: 0,
+                    usedAllRetries: 0,
                 };
 
                 group.count += 1;
@@ -62,8 +65,32 @@ export const failureMethods = {
 
                 const attempts = Number(attemptsMade ?? atm) || 0;
                 if (attempts > group.maxAttempts) group.maxAttempts = attempts;
+                // Failed with retries to spare = the worker gave up on purpose.
+                let allowed = 1;
+                try { allowed = Number(JSON.parse(opts || '{}').attempts) || 1; } catch { /* unreadable opts: one attempt */ }
+                const use = attemptUse(attempts, allowed);
+                group.stoppedEarly += use.stoppedEarly;
+                group.usedAllRetries += use.usedAllRetries;
 
                 groups.set(normalized, group);
+            });
+        }
+
+        // One stack trace per cause (not per job) to see whether the worker
+        // threw UnrecoverableError. Bounded: the 50 largest causes.
+        const ordered = [...groups.values()].sort((a, b) => b.count - a.count);
+        const probe = ordered.slice(0, 50).filter((g) => g.ids.length > 0);
+        const stacks = new Map();
+        if (probe.length > 0) {
+            const stackPipeline = redis.pipeline();
+            for (const g of probe) stackPipeline.hget(queueKey(queueName, g.ids[0], prefix), 'stacktrace');
+            const rows = await stackPipeline.exec();
+            probe.forEach((g, i) => stacks.set(g.key, latestStack(rows[i]?.[1])));
+        }
+        for (const g of ordered) {
+            g.retry = retryAdvice({
+                reason: g.message, stack: stacks.get(g.key) ?? null,
+                total: g.count, stoppedEarly: g.stoppedEarly, usedAllRetries: g.usedAllRetries,
             });
         }
 

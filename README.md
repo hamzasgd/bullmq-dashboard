@@ -73,6 +73,7 @@ Pick one in Settings. Each is a full design, not a colour swap. **Control room**
 
 **Diagnose**
 - Failure causes and error trends (new and rising causes)
+- Retry advice on every failure cause and failed job: "unlikely to help" when the worker marked the failure permanent (`UnrecoverableError`), the error kind repeats, or every automatic retry already failed; "may help" when it looks temporary. Retrying a flagged cause asks first
 - Queue health: why jobs are not moving
 - Duplicate and ordering check for webhook-style queues
 - Schedulers, deduplication keys, payload search
@@ -187,7 +188,7 @@ The tools answer questions rather than hand over raw job lists:
 |---|---|
 | `list_connections` | which connections this key may read |
 | `queue_overview` | every queue's state, backlog and rates; which queues need attention and why (including a queue blocked behind one stuck job) |
-| `failure_causes` | failed jobs grouped by cause, most frequent first |
+| `failure_causes` | failed jobs grouped by cause, most frequent first, each with advice on whether a retry will help |
 | `failure_trends` | when a failure started and whether it is still happening |
 | `queue_health` | why a queue is not moving (paused, no workers, lost locks, limits, stalls) |
 | `get_job`, `get_job_logs`, `find_job` | one job: attempts, errors, timeline, payload, logs |

@@ -11,6 +11,8 @@ import { readDataPath, previewValue, nestedDiff, readJobField, parseJobData } fr
 import { normalizeProfile, presetProfile, detectPreset, PRESETS } from '../services/queue/profiles.js';
 import { groupMetaKeys } from '../services/queue/prefixDetect.js';
 import { createHash } from 'node:crypto';
+import { retryAdvice, latestStack, attemptUse, RETRY_TEXT } from '../services/queue/retryAdvice.js';
+import { retryBadge, retryConfirm, unlikelyShare } from '../../src/utils/retryAdvice.js';
 import { normalizeFailureReason } from '../services/queue/failureReason.js';
 import { groupDuplicates, diffPayloadEvents } from '../services/queue/webhookAnalysis.js';
 import { parseClientList, parseRedisInfo } from '../services/queue/redisInfoParse.js';
@@ -918,4 +920,77 @@ test('blockedFinding: a blocked queue is a problem the Health panel names', () =
     assert.equal(humanDuration(60000), '1m');
     assert.equal(humanDuration(3725000), '1h 2m');
     assert.equal(humanDuration(NaN), 'an unknown time');
+});
+
+test('retryAdvice: the worker\'s own word, then the kind of error, else no opinion', () => {
+    const basis = (input) => retryAdvice(input)?.basis ?? null;
+
+    // UnrecoverableError: named in the stack, or the job failed with retries to spare.
+    assert.equal(basis({ reason: 'Order 9 was unavailable; refusing to treat it as zero', stack: 'UnrecoverableError: Order 9 was unavailable\n    at reconcile (worker.js:10:3)' }), 'marked-permanent');
+    assert.equal(basis({ reason: 'whatever', total: 10, stoppedEarly: 6 }), 'marked-permanent');
+    assert.equal(basis({ reason: 'whatever', total: 10, stoppedEarly: 4 }), null);
+    assert.equal(basis({ reason: 'SMTP timeout', stack: 'UnrecoverableError: SMTP timeout' }), 'marked-permanent', 'beats the wording');
+    assert.equal(retryAdvice({ reason: 'x', stack: 'UnrecoverableError: x' }).verdict, 'unlikely');
+
+    // The error kind usually repeats.
+    for (const reason of [
+        'Order 55 not found in database', 'Customer does not exist', 'Request failed with status code 404',
+        'Invalid email address', 'Validation failed: total must be positive', 'Request failed with status code 422',
+        '401 Unauthorized', 'Forbidden', "Cannot read properties of undefined (reading 'id')", 'x.map is not a function',
+        "Template 'receipt' is missing variable order.total", 'Duplicate entry 7 for key PRIMARY', 'TypeError: boom',
+    ]) assert.equal(basis({ reason }), 'error-kind', reason);
+
+    // Temporary: a retry may help.
+    for (const reason of [
+        'SMTP timeout after 30000 ms', 'connect ETIMEDOUT 10.0.0.1:443', 'read ECONNRESET', 'socket hang up',
+        'Request failed with status code 429', 'Rate limit exceeded', 'Request failed with status code 503', 'Bad Gateway',
+        'Deadlock found when trying to get lock', 'getaddrinfo ENOTFOUND api.example.com', 'Connection was closed',
+    ]) {
+        assert.equal(basis({ reason }), 'transient', reason);
+        assert.equal(retryAdvice({ reason }).verdict, 'may-help');
+    }
+
+    // Used every automatic retry on an error of no known kind.
+    assert.equal(basis({ reason: 'Mailbox is full', total: 4, usedAllRetries: 4 }), 'retried-already');
+    assert.equal(basis({ reason: 'SMTP timeout', total: 4, usedAllRetries: 4 }), 'transient', 'a temporary error stays temporary');
+
+    // No evidence, or mixed evidence: say nothing rather than guess.
+    for (const reason of ['Mailbox is full', 'Something went wrong', '', null, undefined, 'Not found: upstream timeout']) {
+        assert.equal(retryAdvice({ reason }), null, String(reason));
+    }
+    assert.equal(retryAdvice(), null);
+    for (const text of Object.values(RETRY_TEXT)) assert.ok(text.length > 40);
+});
+
+test('retryAdvice helpers: stack traces and attempt counts as BullMQ stores them', () => {
+    assert.equal(latestStack(['Error: first', 'UnrecoverableError: last']), 'UnrecoverableError: last');
+    assert.equal(latestStack(JSON.stringify(['Error: a', 'Error: b'])), 'Error: b');
+    assert.equal(latestStack('[]'), null);
+    assert.equal(latestStack(null), null);
+    assert.equal(latestStack('not json'), 'not json');
+
+    assert.deepEqual(attemptUse(1, 3), { stoppedEarly: 1, usedAllRetries: 0 });
+    assert.deepEqual(attemptUse(3, 3), { stoppedEarly: 0, usedAllRetries: 1 });
+    assert.deepEqual(attemptUse(1, 1), { stoppedEarly: 0, usedAllRetries: 0 }, 'one allowed attempt tells us nothing');
+    assert.deepEqual(attemptUse(undefined, undefined), { stoppedEarly: 0, usedAllRetries: 0 });
+});
+
+test('retry advice on screen: a badge, and a confirm that must be read when a retry is unlikely to help', () => {
+    const unlikely = retryAdvice({ reason: 'Order 55 not found' });
+    const maybe = retryAdvice({ reason: 'SMTP timeout' });
+    assert.deepEqual(retryBadge(unlikely), { label: 'Retry unlikely to help', className: 'badge badge-warning' });
+    assert.deepEqual(retryBadge(maybe), { label: 'Retry may help', className: 'badge badge-info' });
+    assert.equal(retryBadge(null), null);
+
+    const base = { title: 'Retry failure group', message: 'Move 5 job(s) back to waiting?', confirmText: 'Retry 5' };
+    assert.deepEqual(retryConfirm(null, base), { ...base, type: 'info' });
+    assert.deepEqual(retryConfirm(maybe, base), { ...base, type: 'info' });
+    const warned = retryConfirm(unlikely, base);
+    assert.equal(warned.type, 'danger');
+    assert.equal(warned.confirmText, 'Retry anyway');
+    assert.ok(warned.message.startsWith(unlikely.text));
+    assert.ok(warned.message.endsWith(base.message));
+
+    assert.deepEqual(unlikelyShare([{ count: 13, retry: unlikely }, { count: 6, retry: maybe }, { count: 4, retry: null }, { count: 2, retry: unlikely }]), { causes: 2, jobs: 15 });
+    assert.deepEqual(unlikelyShare(), { causes: 0, jobs: 0 });
 });

@@ -7,6 +7,7 @@ import { api } from '../utils/api';
 import { useConfirm } from './ConfirmDialog';
 import { useToast } from './Toast';
 import { formatTimestamp, formatDuration } from '../utils/dateUtils';
+import { retryBadge, retryConfirm } from '../utils/retryAdvice';
 import { usePermissions } from '../utils/permissions';
 
 // Debug view for one job: overview, timeline (events stream), attempts with
@@ -264,6 +265,11 @@ export default function JobInspector({ connectionId, queueName: initialQueue, jo
             <>
                 {job.failedReason && !staleError && (
                     <div className="alert alert-error mb-3" style={{ wordBreak: 'break-word' }}>{job.failedReason}</div>
+                )}
+                {job.state === 'failed' && retryBadge(detail.retry) && (
+                    <div className={`alert ${detail.retry.verdict === 'unlikely' ? 'alert-warning' : 'alert-info'} mb-3`}>
+                        <strong>{retryBadge(detail.retry).label}.</strong> {detail.retry.text}
+                    </div>
                 )}
                 {staleError && (
                     <div className="alert alert-info mb-3 text-sm" style={{ wordBreak: 'break-word' }}>
@@ -544,7 +550,14 @@ export default function JobInspector({ connectionId, queueName: initialQueue, jo
                         {writable && (<>
                         {(job.state === 'failed' || job.state === 'completed') && (
                             <button type="button" className="btn btn-success btn-small" disabled={busy}
-                                onClick={() => act(() => api.retryJob(connectionId, queueName, jobId), 'Job queued for retry')}>
+                                onClick={async () => {
+                                    // Ask first only when the evidence says a retry will repeat the failure.
+                                    if (job.state === 'failed' && detail.retry?.verdict === 'unlikely') {
+                                        const ok = await confirm(retryConfirm(detail.retry, { title: 'Retry job', message: 'Move this job back to waiting?', confirmText: 'Retry' }));
+                                        if (!ok) return;
+                                    }
+                                    act(() => api.retryJob(connectionId, queueName, jobId), 'Job queued for retry');
+                                }}>
                                 <RotateCw size={14} /> Retry
                             </button>
                         )}

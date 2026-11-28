@@ -539,6 +539,51 @@ test('health: a queue blocked behind one stuck job says so, and stops saying so 
     }
 });
 
+test('retry advice: a real UnrecoverableError is recognised in failure causes and in the job inspector', async (t) => {
+    if (!available) return t.skip(`Redis not reachable at ${url}`);
+    const { UnrecoverableError } = await import('bullmq');
+    const connection = { host: parsedUrl.hostname, port: Number(parsedUrl.port) || 6379, db: Number(parsedUrl.pathname.slice(1)) || 0 };
+    const name = `advice-${tag}`;
+    const opts = { connection, prefix: customPrefix };
+    const appQueue = new Queue(name, opts);
+    const qm = new QueueManager();
+    const connectionId = 900000 + Math.floor(Math.random() * 99999);
+    const config = { host: connection.host, port: connection.port, database: connection.db, key_prefix: customPrefix };
+    let worker;
+    try {
+        // Three attempts allowed. One job gives up at once, one burns all three on a timeout.
+        const permanent = await appQueue.add('sync', { kind: 'permanent' }, { attempts: 3 });
+        const flaky = await appQueue.add('sync', { kind: 'flaky' }, { attempts: 3 });
+        const opaque = await appQueue.add('sync', { kind: 'opaque' }, { attempts: 1 });
+        worker = new Worker(name, async (job) => {
+            if (job.data.kind === 'permanent') throw new UnrecoverableError('The shop hides this order; refusing to guess');
+            if (job.data.kind === 'flaky') throw new Error('Upstream timeout after 30000 ms');
+            throw new Error('Mailbox is full');
+        }, opts);
+        await new Promise((resolve) => {
+            const check = async () => ((await appQueue.getFailedCount()) === 3 ? resolve() : setTimeout(check, 50));
+            check();
+        });
+
+        const { groups } = await qm.getFailureGroups(connectionId, name, config);
+        const by = Object.fromEntries(groups.map((g) => [g.message, g]));
+        assert.equal(by['The shop hides this order; refusing to guess'].retry.basis, 'marked-permanent');
+        assert.equal(by['The shop hides this order; refusing to guess'].stoppedEarly, 1);
+        assert.equal(by['Upstream timeout after 30000 ms'].retry.verdict, 'may-help');
+        assert.equal(by['Upstream timeout after 30000 ms'].usedAllRetries, 1);
+        assert.equal(by['Mailbox is full'].retry, null, 'no evidence, no label');
+
+        assert.equal((await qm.inspectJob(connectionId, name, config, permanent.id)).retry.basis, 'marked-permanent');
+        assert.equal((await qm.inspectJob(connectionId, name, config, flaky.id)).retry.basis, 'transient');
+        assert.equal((await qm.inspectJob(connectionId, name, config, opaque.id)).retry, null);
+    } finally {
+        await worker?.close();
+        await appQueue.close();
+        await qm.closeAll();
+        await connectionManager.closeConnection(connectionId);
+    }
+});
+
 test('scheduler reader matches BullMQ getJobSchedulers (new and legacy)', async (t) => {
     if (!available) return t.skip(`Redis not reachable at ${url}`);
     const connection = { host: parsedUrl.hostname, port: Number(parsedUrl.port) || 6379, db: Number(parsedUrl.pathname.slice(1)) || 0 };

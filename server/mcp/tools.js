@@ -36,7 +36,8 @@ export const TOOLS = [
         name: 'failure_causes',
         title: 'Failure causes',
         description: 'Failed jobs of one queue grouped by cause (ids, numbers and emails in the error text are collapsed, so one bug is one row), '
-            + 'most frequent first, with a count, first and last time seen, and a few job ids to inspect.',
+            + 'most frequent first, with a count, first and last time seen, a few job ids to inspect, '
+            + 'and retryAdvice: whether a retry is unlikely to help (the worker marked it permanent, or the error kind repeats) or may help (it looks temporary).',
         inputSchema: schema({
             connectionId, queue,
             sample: { type: 'integer', minimum: 1, maximum: 5000, description: 'How many of the newest failed jobs to group. Default 500.' },
@@ -203,6 +204,7 @@ export function createToolset({ db, queueManager, sloService, mayRead }) {
                 causes: result.groups.slice(0, 25).map((g) => ({
                     cause: g.key, example: maskText(g.message, 600), count: g.count, jobNames: g.jobNames,
                     firstSeen: g.firstSeen, lastSeen: g.lastSeen, maxAttempts: g.maxAttempts, sampleJobIds: g.ids,
+                    retryAdvice: g.retry ?? null,
                 })),
                 otherCauses: Math.max(0, result.groups.length - 25),
                 notice: UNTRUSTED_NOTICE,
@@ -237,6 +239,7 @@ export function createToolset({ db, queueManager, sloService, mayRead }) {
             return {
                 queue: args.queue,
                 job: shapeJob(r.job),
+                retryAdvice: r.retry ?? null,
                 attempts: maskDeep(r.attempts, 1500),
                 timeline: maskDeep((r.timeline || []).slice(-40), 600),
                 eventsTruncated: Boolean(r.events?.truncated || r.events?.partial),
