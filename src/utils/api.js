@@ -114,6 +114,12 @@ export const api = {
     createAgentKey: (body) => apiRequest('/agent-keys', { method: 'POST', body: JSON.stringify(body) }, 'Could not create key'),
     revokeAgentKey: (id) => apiRequest(`/agent-keys/${id}`, { method: 'DELETE' }, 'Could not revoke key'),
 
+    // Actions agents asked for, waiting for a person
+    getAgentRequests: () => apiRequest('/agent-requests', {}, 'Could not load requests'),
+    getAgentRequestCount: () => apiRequest('/agent-requests/count', {}, 'Could not load requests'),
+    approveAgentRequest: (id) => apiRequest(`/agent-requests/${id}/approve`, { method: 'POST' }, 'Could not approve'),
+    rejectAgentRequest: (id) => apiRequest(`/agent-requests/${id}/reject`, { method: 'POST' }, 'Could not reject'),
+
     // Queue debugging
     getQueueHealth: (connectionId, queueName) =>
         queueRequest(connectionId, queueName, '/health', {}, 'Could not load queue health'),

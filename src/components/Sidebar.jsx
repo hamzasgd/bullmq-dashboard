@@ -1,7 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { usePermissions } from '../utils/permissions';
-import { Home, Cable, Settings, User, Users, ChevronLeft, ChevronRight, Menu, X } from 'lucide-react';
+import { Home, Cable, Settings, User, Users, ShieldCheck, ChevronLeft, ChevronRight, Menu, X } from 'lucide-react';
+import { api } from '../utils/api';
 
 export default function Sidebar({ onLogout, username = 'Admin', collapsed = false, onToggleCollapsed }) {
     const location = useLocation();
@@ -10,9 +11,19 @@ export default function Sidebar({ onLogout, username = 'Admin', collapsed = fals
     const [mobileOpen, setMobileOpen] = useState(false);
 
     const { isAdmin, role } = usePermissions();
+    // How many agent requests wait for a person. Quietly zero if it cannot be read.
+    const [waiting, setWaiting] = useState(0);
+    useEffect(() => {
+        const read = () => api.getAgentRequestCount().then((r) => setWaiting(r.pending || 0)).catch(() => {});
+        read();
+        const timer = setInterval(read, 30000);
+        window.addEventListener('agent-requests-changed', read);
+        return () => { clearInterval(timer); window.removeEventListener('agent-requests-changed', read); };
+    }, []);
     const navItems = [
         { path: '/home', icon: Home, label: 'Home' },
         { path: '/connections', icon: Cable, label: 'Connections' },
+        { path: '/approvals', icon: ShieldCheck, label: 'Approvals', count: waiting },
         { path: '/settings', icon: Settings, label: 'Settings' },
         ...(isAdmin ? [{ path: '/users', icon: Users, label: 'Users' }] : []),
         { path: '/profile', icon: User, label: 'Profile' },
@@ -90,13 +101,16 @@ export default function Sidebar({ onLogout, username = 'Admin', collapsed = fals
                                 key={item.path}
                                 to={item.path}
                                 className={`sidebar-item ${active ? 'active' : ''}`}
-                                title={isCollapsed ? item.label : ''}
+                                title={isCollapsed ? `${item.label}${item.count ? ` (${item.count} waiting)` : ''}` : ''}
                                 aria-current={active ? 'page' : undefined}
                             >
                                 <span className="sidebar-item-icon">
                                     <IconComponent size={20} />
                                 </span>
                                 {!isCollapsed && <span className="sidebar-item-label">{item.label}</span>}
+                                {item.count > 0 && (
+                                    <span className="badge badge-warning" style={{ marginLeft: 'auto' }} aria-label={`${item.count} waiting`}>{item.count}</span>
+                                )}
                             </Link>
                         );
                     })}

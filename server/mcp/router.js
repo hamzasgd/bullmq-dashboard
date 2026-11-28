@@ -12,6 +12,7 @@ import { verifyKey, mayRead } from '../services/AgentKeys.js';
 import { logAudit } from '../utils/audit.js';
 import { handleMessage, ToolError, ERR } from './protocol.js';
 import { createToolset, INSTRUCTIONS } from './tools.js';
+import { createAgentRequests } from '../services/AgentRequests.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 export const SERVER_INFO = { name: 'bullmq-dashboard', version };
@@ -31,7 +32,10 @@ export function originAllowed(origin, host, allowed = process.env.MCP_ALLOWED_OR
 /**
  * @param {object} [deps]  replaceable for tests
  */
-export function createMcpRouter({ toolset = createToolset({ db, queueManager, sloService, mayRead }), audit = logAudit } = {}) {
+// One request store per process, shared by the agent tools and the /api routes.
+export const agentRequests = createAgentRequests({ db, queueManager, audit: logAudit });
+
+export function createMcpRouter({ toolset = createToolset({ db, queueManager, sloService, mayRead, requests: agentRequests }), audit = logAudit } = {}) {
     const router = express.Router();
 
     router.use(rateLimit({
@@ -57,7 +61,7 @@ export function createMcpRouter({ toolset = createToolset({ db, queueManager, sl
         const agent = req.agent;
         const callTool = async (name, args) => {
             const entry = { agent: agent.name, keyId: agent.id, tool: name };
-            for (const key of ['connectionId', 'queue', 'jobId']) if (args[key] !== undefined) entry[key] = args[key];
+            for (const key of ['connectionId', 'queue', 'jobId', 'action', 'requestId']) if (args[key] !== undefined) entry[key] = args[key];
             try {
                 const result = await toolset.call(agent, name, args);
                 audit(null, 'agent.tool', { ...entry, outcome: 'ok' });
@@ -71,7 +75,7 @@ export function createMcpRouter({ toolset = createToolset({ db, queueManager, sl
         };
         try {
             const { status, body } = await handleMessage({
-                message: req.body, headers: req.headers, tools: toolset.tools, callTool,
+                message: req.body, headers: req.headers, tools: toolset.toolsFor ? toolset.toolsFor(agent) : toolset.tools, callTool,
                 serverInfo: SERVER_INFO, instructions: INSTRUCTIONS,
             });
             if (body === null) return res.status(status).end();

@@ -105,6 +105,34 @@ export const failureMethods = {
         };
     },
 
+    // What a list of job ids looks like right now, in one pipeline: does each
+    // exist, is it failed, what is it and why did it fail. Read-only.
+    async previewJobs(connectionId, queueName, config, ids) {
+        const redis = await connectionManager.getConnection(connectionId, config);
+        const prefix = resolvePrefix(config);
+        const pipeline = redis.pipeline();
+        for (const id of ids) {
+            pipeline.hmget(queueKey(queueName, id, prefix), 'name', 'failedReason', 'attemptsMade', 'atm', 'opts', 'stacktrace', 'timestamp');
+            pipeline.zscore(queueKey(queueName, 'failed', prefix), id);
+        }
+        const rows = await pipeline.exec();
+        return ids.map((id, i) => {
+            const [name, failedReason, attemptsMade, atm, opts, stacktrace, timestamp] = rows[i * 2]?.[1] || [];
+            let allowed = 1;
+            try { allowed = Number(JSON.parse(opts || '{}').attempts) || 1; } catch { /* one attempt */ }
+            const attempts = Number(attemptsMade ?? atm) || 0;
+            const failed = rows[i * 2 + 1]?.[1] !== null && rows[i * 2 + 1]?.[1] !== undefined;
+            return {
+                id,
+                exists: timestamp !== null && timestamp !== undefined || name !== null && name !== undefined,
+                failed,
+                name: name || null,
+                reason: failedReason || null,
+                retry: failed ? retryAdvice({ reason: failedReason, stack: latestStack(stacktrace), total: 1, ...attemptUse(attempts, allowed) }) : null,
+            };
+        });
+    },
+
     // Retry or remove an explicit list of job ids, with bounded concurrency so
     // a 500-job selection doesn't open 500 simultaneous operations.
     async bulkJobAction(connectionId, queueName, config, action, ids) {

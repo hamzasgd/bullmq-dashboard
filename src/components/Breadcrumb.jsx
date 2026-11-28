@@ -9,6 +9,7 @@ const SEGMENT_LABELS = {
     settings: 'Settings',
     profile: 'Profile',
     users: 'Users',
+    approvals: 'Approvals',
     queues: 'Queues',
     overview: 'Overview',
     'all-jobs': 'All jobs',

@@ -28,6 +28,7 @@ const routers = {
     '/api/audit-logs': (await import('../routes/audit.js')).default,
     '/api/users': (await import('../routes/users.js')).default,
     '/api/agent-keys': (await import('../routes/agents.js')).default,
+    '/api/agent-requests': (await import('../routes/agentRequests.js')).default,
     '/api#obs': (await import('../routes/observability.js')).default,
     '/api#queues': (await import('../routes/queues.js')).default,
     '/api#alerts': (await import('../routes/alerts.js')).default,

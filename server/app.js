@@ -21,6 +21,7 @@ import auditRoutes from './routes/audit.js';
 import observabilityRoutes from './routes/observability.js';
 import userRoutes from './routes/users.js';
 import agentRoutes from './routes/agents.js';
+import agentRequestRoutes from './routes/agentRequests.js';
 import { createMcpRouter } from './mcp/router.js';
 import { checkToken as checkMetricsToken, buildMetrics } from './services/PrometheusExporter.js';
 import { authMiddleware } from './middleware/auth.js';
@@ -115,6 +116,7 @@ export function createApp({ serveUi = true, corsOrigins = false } = {}) {
     app.use('/api/audit-logs', authMiddleware, auditRoutes);
     app.use('/api/users', authMiddleware, userRoutes);
     app.use('/api/agent-keys', authMiddleware, agentRoutes);
+    app.use('/api/agent-requests', authMiddleware, agentRequestRoutes);
     app.use('/api', authMiddleware, observabilityRoutes);
     app.use('/api', authMiddleware, queueRoutes);
     app.use('/api', authMiddleware, alertRoutes);
