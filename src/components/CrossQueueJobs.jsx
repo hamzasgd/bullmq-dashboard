@@ -109,8 +109,6 @@ export default function CrossQueueJobs({ connectionId, defaultState = 'active' }
         });
     };
 
-    const getShopDomain = (job) => job.data?.shopDomain || job.data?.shop || null;
-
     return (
         <div className="card">
             {/* Controls */}
@@ -197,7 +195,6 @@ export default function CrossQueueJobs({ connectionId, defaultState = 'active' }
                             <tr>
                                 <th>Queue</th>
                                 <th>ID</th>
-                                <th>Shop</th>
                                 <th>Name</th>
                                 <th>Attempts</th>
                                 {selectedState === 'failed' && <th>Reason</th>}
@@ -207,7 +204,6 @@ export default function CrossQueueJobs({ connectionId, defaultState = 'active' }
                         </thead>
                         <tbody>
                             {jobs.map((job) => {
-                                const shop = getShopDomain(job);
                                 return (
                                     <tr key={`${job.queueName}:${job.id}`}>
                                         <td>
@@ -216,13 +212,6 @@ export default function CrossQueueJobs({ connectionId, defaultState = 'active' }
                                             </span>
                                         </td>
                                         <td><code>{job.id}</code></td>
-                                        <td>
-                                            {shop ? (
-                                                <span className="badge badge-info" style={{ fontSize: '0.8125rem' }}>{shop}</span>
-                                            ) : (
-                                                <span style={{ color: 'var(--text-tertiary)' }}>-</span>
-                                            )}
-                                        </td>
                                         <td>{job.name || 'N/A'}</td>
                                         <td>{job.attemptsMade || 0}</td>
                                         {selectedState === 'failed' && (

@@ -22,6 +22,7 @@ export const PRESETS = {
         orderByPath: '',
         significantFields: [],
         noiseKeys: ['updated_at', 'updatedAt'],
+        columns: [],
     },
     // Shopify webhooks enqueued as { webhookId, webhookTopic, payload }.
     // Exactly the defaults the dashboard shipped with before profiles existed.
@@ -35,6 +36,7 @@ export const PRESETS = {
         significantFields: ['financial_status', 'total_price', 'current_total_price',
             'total_discounts', 'refunds', 'cancelled_at', 'line_items'],
         noiseKeys: [...NESTED_NOISE_KEYS],
+        columns: [],
     },
 };
 
@@ -44,6 +46,9 @@ export const PROFILE_LISTS = ['significantFields', 'noiseKeys'];
 const PATH_RE = /^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*$/;
 const KEY_RE = /^[A-Za-z0-9_$-]+$/;
 const MAX_LIST = 50;
+// Extra job-list columns read from each job's data. The dashboard knows no
+// payload field by name: a column exists only because someone picked its path.
+export const MAX_COLUMNS = 4;
 
 // Validate and normalise a profile from the API. Unknown keys are dropped;
 // missing ones come from the preset it names (default: generic).
@@ -80,6 +85,16 @@ export function normalizeProfile(input) {
         if (bad !== undefined) return { error: `${list} entry "${bad}" must be a single key name` };
         profile[list] = values;
     }
+
+    const rawColumns = input.columns ?? base.columns ?? [];
+    if (!Array.isArray(rawColumns)) return { error: 'columns must be a list' };
+    const columns = [...new Set(rawColumns.map((v) => (typeof v === 'string' ? v.trim() : v)).filter((v) => v !== ''))];
+    if (columns.length > MAX_COLUMNS) return { error: `columns can hold at most ${MAX_COLUMNS} entries` };
+    const badColumn = columns.find((v) => typeof v !== 'string' || !PATH_RE.test(v));
+    if (badColumn !== undefined) {
+        return { error: `columns entry "${badColumn}" is not a field path (use letters, digits, _ - $ and dots)` };
+    }
+    profile.columns = columns;
 
     return { profile };
 }
