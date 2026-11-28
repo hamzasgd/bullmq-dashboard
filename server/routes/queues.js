@@ -6,6 +6,7 @@ import { logAudit } from '../utils/audit.js';
 import { normalizeProfile, presetProfile, PRESETS, PROFILE_FIELDS } from '../services/queue/profiles.js';
 import { SEARCH_OPS } from '../services/queue/debugAnalysis.js';
 import { applyHistory, summarizeThroughput } from '../services/queue/throughputState.js';
+import { annotateGroups, noteForReason, adviceWithNote } from '../services/KnownCauses.js';
 
 const router = express.Router();
 
@@ -427,6 +428,8 @@ router.get('/:connectionId/queues/:queueName/failures', async (req, res) => {
             connection,
             { sampleSize }
         );
+        // What the team already knows about each cause.
+        groups.groups = annotateGroups(parseInt(connectionId), queueName, groups.groups);
         res.json(groups);
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -578,9 +581,11 @@ const jobRoute = (handler) => async (req, res) => {
 
 // Everything the job inspector shows except logs and flow: state, lock,
 // timeline from the events stream, attempts with their errors.
-router.get('/:connectionId/queues/:queueName/jobs/:jobId/inspect', jobRoute((req, id, connection) =>
-    queueManager.inspectJob(id, req.params.queueName, connection, req.params.jobId)
-));
+router.get('/:connectionId/queues/:queueName/jobs/:jobId/inspect', jobRoute(async (req, id, connection) => {
+    const detail = await queueManager.inspectJob(id, req.params.queueName, connection, req.params.jobId);
+    const known = detail.job?.state === 'failed' ? noteForReason(id, req.params.queueName, detail.job.failedReason) : null;
+    return { ...detail, known, retry: adviceWithNote(detail.retry, known) };
+}));
 
 // job.log() lines. ?tail=1 returns the last `limit` lines; otherwise paged by start.
 router.get('/:connectionId/queues/:queueName/jobs/:jobId/logs', jobRoute((req, id, connection) => {

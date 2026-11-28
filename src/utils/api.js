@@ -114,6 +114,11 @@ export const api = {
     createAgentKey: (body) => apiRequest('/agent-keys', { method: 'POST', body: JSON.stringify(body) }, 'Could not create key'),
     revokeAgentKey: (id) => apiRequest(`/agent-keys/${id}`, { method: 'DELETE' }, 'Could not revoke key'),
 
+    // Notes about failure causes
+    getKnownCauses: (connectionId) => apiRequest(`/${connectionId}/known-causes`, {}, 'Could not load notes'),
+    saveKnownCause: (connectionId, body) => apiRequest(`/${connectionId}/known-causes`, { method: 'POST', body: JSON.stringify(body) }, 'Could not save note'),
+    deleteKnownCause: (connectionId, id) => apiRequest(`/${connectionId}/known-causes/${id}`, { method: 'DELETE' }, 'Could not delete note'),
+
     // Actions agents asked for, waiting for a person
     getAgentRequests: () => apiRequest('/agent-requests', {}, 'Could not load requests'),
     getAgentRequestCount: () => apiRequest('/agent-requests/count', {}, 'Could not load requests'),

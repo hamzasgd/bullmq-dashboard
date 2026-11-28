@@ -472,3 +472,55 @@ test('agent keys: a key may ask only when it was created to', () => {
     assert.throws(() => createKey({ name: 'x', scope: 'write' }), /scope must be one of/);
     assert.throws(() => createKey({ name: 'x', scope: 'admin' }), /scope must be one of/);
 });
+
+// --- known causes --------------------------------------------------------------
+
+test('known causes: saved per connection, replaced on re-save, attached to failure causes and given to agents', async () => {
+    const notes = await import('../services/KnownCauses.js');
+    db.prepare("INSERT OR IGNORE INTO connections (id, name, host, port) VALUES (1, 'prod', 'h', 6379)").run();
+    db.prepare("INSERT OR IGNORE INTO users (id, username, password) VALUES (60, 'nora', 'x')").run();
+    const key = 'Order <n> not found';
+
+    const saved = notes.saveNote(1, { causeKey: key, queuePattern: 'orders', title: 'Order was deleted in the shop', action: 'clean', link: 'https://example.com/pr/698' }, 60, 1000);
+    assert.equal(saved.createdBy, 'nora');
+    assert.equal(saved.actionLabel, 'Safe to delete');
+    const again = notes.saveNote(1, { causeKey: key, queuePattern: 'orders', title: 'Order was deleted by the merchant', action: 'no-retry' }, 60, 2000);
+    assert.equal(again.id, saved.id, 'same queue and cause: one note');
+    assert.equal(again.title, 'Order was deleted by the merchant');
+    assert.equal(again.link, null);
+    assert.equal(notes.listNotes(1).length, 1);
+    assert.deepEqual(notes.listNotes(2), [], 'another connection has none');
+    assert.throws(() => notes.saveNote(1, { causeKey: key, queuePattern: 'orders', title: 'x' }, 60), /title is required/);
+
+    const groups = notes.annotateGroups(1, 'orders', [
+        { key, count: 4, retry: { verdict: 'may-help', basis: 'transient', text: 'guess' } },
+        { key: 'Mailbox is full', count: 1, retry: null },
+    ]);
+    assert.equal(groups[0].known.title, 'Order was deleted by the merchant');
+    assert.deepEqual([groups[0].retry.verdict, groups[0].retry.basis], ['unlikely', 'known-cause'], 'the note beats the guess');
+    assert.equal(groups[1].known, null);
+    assert.equal(groups[1].retry, null);
+    assert.equal(notes.annotateGroups(1, 'emails', [{ key, retry: null }])[0].known, null, 'a note for orders does not apply to emails');
+    assert.equal(notes.noteForReason(1, 'orders', 'Order 77 not found').id, saved.id);
+    assert.equal(notes.noteForReason(1, 'orders', null), null);
+
+    // Agents get the note with the cause, and its verdict in retryAdvice.
+    const toolset = createToolset({
+        db, mayRead, sloService: {}, listNotes: notes.listNotes,
+        queueManager: {
+            getFailureGroups: async (id, queue) => ({ queue, totalFailed: 4, sampled: 4, truncated: false, groups: [{ key, message: 'Order 77 not found', count: 4, jobNames: ['sync'], ids: ['1'], firstSeen: 1, lastSeen: 2, maxAttempts: 1, retry: null }] }),
+            inspectJob: async () => ({ job: { id: '1', name: 'sync', state: 'failed', data: {}, opts: {}, failedReason: 'Order 77 not found', stacktrace: [], attemptsMade: 1, maxAttempts: 1 }, attempts: [], timeline: [], events: {}, retry: null }),
+        },
+    });
+    const agent = { id: 1, name: 'bot', scope: 'read', connectionIds: null };
+    const cause = (await toolset.call(agent, 'failure_causes', { connectionId: 1, queue: 'orders' })).causes[0];
+    assert.deepEqual(cause.knownCause, { title: 'Order was deleted by the merchant', explanation: null, whatToDo: 'Do not retry', link: null, appliesTo: 'orders', updatedAt: 2000 });
+    assert.equal(cause.retryAdvice.basis, 'known-cause');
+    const job = await toolset.call(agent, 'get_job', { connectionId: 1, queue: 'orders', jobId: '1' });
+    assert.equal(job.knownCause.whatToDo, 'Do not retry');
+    assert.equal(job.retryAdvice.verdict, 'unlikely');
+
+    assert.equal(notes.deleteNote(1, saved.id).id, saved.id);
+    assert.throws(() => notes.deleteNote(1, saved.id), /not found/);
+    assert.throws(() => notes.deleteNote(2, 999), /not found/);
+});

@@ -22,6 +22,7 @@ import observabilityRoutes from './routes/observability.js';
 import userRoutes from './routes/users.js';
 import agentRoutes from './routes/agents.js';
 import agentRequestRoutes from './routes/agentRequests.js';
+import knownCauseRoutes from './routes/knownCauses.js';
 import { createMcpRouter } from './mcp/router.js';
 import { checkToken as checkMetricsToken, buildMetrics } from './services/PrometheusExporter.js';
 import { authMiddleware } from './middleware/auth.js';
@@ -120,6 +121,7 @@ export function createApp({ serveUi = true, corsOrigins = false } = {}) {
     app.use('/api', authMiddleware, observabilityRoutes);
     app.use('/api', authMiddleware, queueRoutes);
     app.use('/api', authMiddleware, alertRoutes);
+    app.use('/api', authMiddleware, knownCauseRoutes);
     // Unknown API paths are JSON 404s, never the SPA.
     app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

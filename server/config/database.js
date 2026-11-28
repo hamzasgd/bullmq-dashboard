@@ -336,4 +336,27 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_agent_requests_status ON agent_requests (status, created_at);
 `);
 
+// What the team learned about a failure cause: what it means and what to do.
+// Matched on the connection, a queue name or pattern, and the normalised error
+// text (the same key the failure list groups by), so the note shows up again
+// the next time that error does.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS known_causes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    connection_id INTEGER NOT NULL,
+    queue_pattern TEXT NOT NULL,
+    cause_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    explanation TEXT,
+    action TEXT,
+    link TEXT,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_by INTEGER,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (connection_id, queue_pattern, cause_key),
+    FOREIGN KEY (connection_id) REFERENCES connections (id) ON DELETE CASCADE
+  );
+`);
+
 export default db;

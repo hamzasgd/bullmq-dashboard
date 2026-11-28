@@ -14,6 +14,8 @@ import { createHash } from 'node:crypto';
 import { retryAdvice, latestStack, attemptUse, RETRY_TEXT } from '../services/queue/retryAdvice.js';
 import { retryBadge, retryConfirm, unlikelyShare } from '../../src/utils/retryAdvice.js';
 import { previewFacts, approvalWarning, resultText, statusBadge, STATUS_LABEL } from '../../src/utils/approvals.js';
+import { normalizeNote, findNote, adviceWithNote, NOTE_ACTIONS } from '../services/queue/knownCause.js';
+import { NOTE_ACTION_OPTIONS, noteScope, noteForm, notesNotSeen, patternMatches, noteBadgeClass } from '../../src/utils/knownCause.js';
 import { normalizeFailureReason } from '../services/queue/failureReason.js';
 import { groupDuplicates, diffPayloadEvents } from '../services/queue/webhookAnalysis.js';
 import { parseClientList, parseRedisInfo } from '../services/queue/redisInfoParse.js';
@@ -1021,4 +1023,68 @@ test('approvals page wording: server facts, the warning, and the outcome', () =>
     assert.equal(resultText({ status: 'expired' }), 'Nobody decided in time. Nothing was changed.');
     assert.equal(resultText({ status: 'pending' }), '');
     for (const status of Object.keys(STATUS_LABEL)) assert.match(statusBadge(status), /^badge badge-/);
+});
+
+test('known causes: a note is checked, matched to the right queue, and beats the guessed advice', () => {
+    const base = { causeKey: 'Order <n> not found', title: 'Order was deleted in the shop', queuePattern: 'orders' };
+    assert.deepEqual(normalizeNote({ ...base, explanation: '  Happens after a merchant deletes a draft.  ', action: 'clean', link: 'https://example.com/pr/698' }).note, {
+        causeKey: 'Order <n> not found', title: 'Order was deleted in the shop', explanation: 'Happens after a merchant deletes a draft.',
+        queuePattern: 'orders', action: 'clean', link: 'https://example.com/pr/698',
+    });
+    assert.deepEqual(normalizeNote(base).note, { ...base, explanation: null, action: null, link: null });
+    for (const [bad, pattern] of [
+        [{ ...base, title: 'no' }, /title is required/],
+        [{ ...base, causeKey: '' }, /causeKey is required/],
+        [{ ...base, queuePattern: ' ' }, /queuePattern is required/],
+        [{ ...base, action: 'obliterate' }, /action must be one of/],
+        [{ ...base, link: 'javascript:alert(1)' }, /http\(s\) URL/],
+        [{ ...base, link: 'not a url' }, /http\(s\) URL/],
+        [{ ...base, explanation: 'x'.repeat(2001) }, /at most 2000/],
+        [null, /causeKey is required/],
+    ]) assert.match(normalizeNote(bad).error, pattern);
+
+    const notes = [
+        { id: 1, causeKey: 'K', queuePattern: '*', updatedAt: 30 },
+        { id: 2, causeKey: 'K', queuePattern: 'emails-shard-*', updatedAt: 20 },
+        { id: 3, causeKey: 'K', queuePattern: 'emails-shard-3', updatedAt: 10 },
+        { id: 4, causeKey: 'other', queuePattern: '*', updatedAt: 99 },
+    ];
+    assert.equal(findNote(notes, 'emails-shard-3', 'K').id, 3, 'the exact queue wins');
+    assert.equal(findNote(notes, 'emails-shard-5', 'K').id, 2, 'then a pattern');
+    assert.equal(findNote(notes, 'orders', 'K').id, 1, 'then every queue');
+    assert.equal(findNote(notes, 'orders', 'missing'), null);
+    assert.equal(findNote([], 'orders', 'K'), null);
+
+    const guessed = { verdict: 'may-help', basis: 'transient', text: 'looks temporary' };
+    assert.deepEqual(adviceWithNote(guessed, null), guessed);
+    assert.deepEqual(adviceWithNote(guessed, { action: null, title: 't' }), guessed);
+    assert.deepEqual(adviceWithNote(guessed, { action: 'investigate', title: 't' }), guessed);
+    assert.equal(adviceWithNote(null, null), null);
+    const no = adviceWithNote(guessed, { action: 'no-retry', title: 'The API key was revoked.' });
+    assert.deepEqual([no.verdict, no.basis], ['unlikely', 'known-cause']);
+    assert.equal(no.text, "Your team's note says: do not retry. The API key was revoked.");
+    assert.equal(adviceWithNote(guessed, { action: 'clean', title: 't' }).verdict, 'unlikely');
+    assert.equal(adviceWithNote({ verdict: 'unlikely', basis: 'error-kind', text: 'x' }, { action: 'retry', title: 'Fixed in the last deploy.' }).verdict, 'may-help');
+
+    // The screen offers exactly the actions the server accepts.
+    assert.deepEqual(NOTE_ACTION_OPTIONS.map(([value]) => value).filter(Boolean), Object.keys(NOTE_ACTIONS));
+    assert.deepEqual(NOTE_ACTION_OPTIONS.filter(([value]) => value).map(([, label]) => label), Object.values(NOTE_ACTIONS));
+    for (const [value] of NOTE_ACTION_OPTIONS) assert.match(noteBadgeClass(value), /^badge badge-/);
+});
+
+test('known causes on screen: scope in words, the form, and notes for failures not happening now', () => {
+    assert.equal(noteScope('*', 'orders'), 'every queue in this connection');
+    assert.equal(noteScope('orders', 'orders'), 'this queue');
+    assert.equal(noteScope('emails-shard-*', 'emails-shard-3'), 'queues matching emails-shard-*');
+
+    assert.deepEqual(noteForm({ key: 'K' }, 'orders'), { causeKey: 'K', title: '', explanation: '', action: '', link: '', queuePattern: 'orders' });
+    assert.deepEqual(noteForm({ key: 'K', known: { title: 'T', explanation: null, action: 'clean', link: null, queuePattern: '*' } }, 'orders'),
+        { causeKey: 'K', title: 'T', explanation: '', action: 'clean', link: '', queuePattern: '*' });
+
+    for (const [pattern, name, expected] of [['*', 'a', true], ['a', 'a', true], ['a', 'b', false], ['emails-shard-*', 'emails-shard-12', true], ['emails-shard-*', 'x-emails-shard-1', false], ['a.b*', 'aXb1', false], ['a.b*', 'a.b1', true]]) {
+        assert.equal(patternMatches(pattern, name), expected, `${pattern} vs ${name}`);
+    }
+    const notes = [{ id: 1, queuePattern: 'orders' }, { id: 2, queuePattern: '*' }, { id: 3, queuePattern: 'emails' }];
+    assert.deepEqual(notesNotSeen(notes, [{ known: { id: 1 } }, { known: null }], 'orders').map((n) => n.id), [2]);
+    assert.deepEqual(notesNotSeen(), []);
 });
