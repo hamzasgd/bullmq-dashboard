@@ -175,7 +175,10 @@ function ProfileEditor({ connectionId, queueName, onSaved, onClose }) {
     const save = async () => {
         setBusy(true);
         try {
-            await api.saveQueueProfile(connectionId, queueName, fromDraft(draft));
+            // Picked columns and history days are set elsewhere on the page;
+            // save only the diagnostic fields so a stale copy cannot undo them.
+            const { columns: _columns, historyDays: _historyDays, ...diagnostic } = fromDraft(draft);
+            await api.patchQueueProfile(connectionId, queueName, diagnostic);
             toast.success('Profile saved');
             onSaved();
         } catch (err) {

@@ -356,7 +356,7 @@ test('readJobField: data paths, @name and @data', () => {
 test('profiles: presets, validation and normalisation', () => {
     assert.deepEqual(presetProfile('generic'), {
         preset: 'generic', dedupField: '@data', entityField: '', topicField: '@name',
-        payloadField: '', orderByPath: '', significantFields: [], noiseKeys: ['updated_at', 'updatedAt'], columns: [],
+        payloadField: '', orderByPath: '', significantFields: [], noiseKeys: ['updated_at', 'updatedAt'], columns: [], historyDays: 0,
     });
     // The Shopify preset is exactly the behaviour from before profiles existed.
     const shopify = presetProfile('shopify-webhook');
@@ -1150,4 +1150,130 @@ test('columns: suggestions prefer fields that repeat across jobs', () => {
     assert.ok(!found.includes('rare'), 'a field in under half of the jobs is not offered');
     assert.ok(!suggestColumns(jobs, ['tenant']).includes('tenant'));
     assert.deepEqual(suggestColumns([]), []);
+});
+
+
+// --- Saved job history: the pure parts ----------------------------------------
+import {
+    parseHistoryEvents, foldEvents, pickFields, parseData, nextStreamId, compareStreamIds, streamTime,
+    normalizeHistoryDays, normalizeCountField, jsonPathFor, breakdownSummary,
+} from '../services/queue/historyEvents.js';
+
+test('history: the profile keeps a valid number of days, off by default', () => {
+    assert.equal(normalizeProfileForColumns({}).profile.historyDays, 0);
+    assert.equal(normalizeProfileForColumns({ historyDays: 7 }).profile.historyDays, 7);
+    for (const bad of [-1, 1.5, 91, 'week']) {
+        assert.match(normalizeProfileForColumns({ historyDays: bad }).error, /historyDays/);
+    }
+    assert.equal(normalizeHistoryDays(undefined), 0);
+    assert.equal(normalizeHistoryDays('30'), 30);
+});
+
+test('history: stream ids order by time then sequence', () => {
+    assert.equal(streamTime('1795897673395-3'), 1795897673395);
+    assert.equal(nextStreamId('1795897673395-3'), '1795897673395-4');
+    assert.equal(nextStreamId('0-0'), '0-1');
+    assert.equal(compareStreamIds('5-0', '5-1'), -1);
+    assert.equal(compareStreamIds('10-0', '9-9'), 1);
+    assert.equal(compareStreamIds('7-2', '7-2'), 0);
+});
+
+test('history: events fold into one change per job', () => {
+    const entries = [
+        ['100-0', ['event', 'added', 'jobId', '1', 'name', 'send']],
+        ['100-1', ['event', 'waiting', 'jobId', '1']],
+        ['105-0', ['event', 'active', 'jobId', '1', 'prev', 'waiting']],
+        ['106-0', ['event', 'delayed', 'jobId', '1', 'delay', '500']],
+        ['110-0', ['event', 'active', 'jobId', '1', 'prev', 'waiting']],
+        ['120-0', ['event', 'failed', 'jobId', '1', 'failedReason', 'boom', 'prev', 'active']],
+        ['121-0', ['event', 'drained']],
+        ['130-0', ['event', 'completed', 'jobId', '2', 'returnvalue', '{}', 'prev', 'active']],
+    ];
+    const events = parseHistoryEvents(entries);
+    assert.deepEqual(events.map((e) => e.event), ['added', 'active', 'active', 'failed', 'completed']);
+    const [one, two] = foldEvents(events);
+    assert.deepEqual(one, { jobId: '1', fresh: true, attempts: 2, firstAt: 100, name: 'send', addedAt: 100,
+        status: 'failed', startedAt: 110, finishedAt: 120, reason: 'boom' });
+    assert.equal(two.fresh, false, 'no added event in the batch');
+    assert.deepEqual([two.status, two.finishedAt, two.attempts], ['completed', 130, 0]);
+});
+
+test('history: a job id that is used again starts over', () => {
+    const events = parseHistoryEvents([
+        ['100-0', ['event', 'failed', 'jobId', 'daily', 'failedReason', 'old']],
+        ['200-0', ['event', 'added', 'jobId', 'daily', 'name', 'report']],
+    ]);
+    const [job] = foldEvents(events);
+    assert.deepEqual([job.fresh, job.status, job.reason, job.addedAt], [true, 'waiting', undefined, 200]);
+});
+
+test('history: only plain picked values are saved', () => {
+    const data = { tenant: 'acme', customer: { id: 7, vip: false, tags: ['a'] }, note: 'x'.repeat(500), empty: '' };
+    assert.deepEqual(pickFields(data, ['tenant', 'customer.id', 'customer.vip', 'customer.tags', 'customer', 'empty', 'missing']),
+        { tenant: 'acme', 'customer.id': '7', 'customer.vip': 'false' });
+    assert.equal(pickFields(data, ['note']).note.length, 200);
+    assert.deepEqual(pickFields(data, ['constructor', 'a b']), {});
+    assert.deepEqual(pickFields('text', ['tenant']), {});
+    assert.deepEqual(parseData('{"a":1}'), { a: 1 });
+    assert.equal(parseData('{bad'), undefined);
+    assert.equal(parseData(null), undefined);
+});
+
+test('history: the field to count by is @name or a path', () => {
+    assert.equal(normalizeCountField('@name'), '@name');
+    assert.equal(normalizeCountField('customer.id'), 'customer.id');
+    assert.equal(normalizeCountField('a"b'), null);
+    assert.equal(normalizeCountField('@data'), null);
+    assert.equal(jsonPathFor('customer.id'), '$."customer.id"');
+});
+
+test('history: the headline says who has the most, in plain words', () => {
+    const rangeText = 'in the last 24 hours';
+    assert.equal(breakdownSummary({ rows: [], total: 0, label: 'tenant', rangeText }), 'No jobs were recorded in the last 24 hours.');
+    assert.equal(
+        breakdownSummary({ rows: [{ value: 'acme', total: 1200 }, { value: null, total: 300 }, { value: 'globex', total: 500 }], total: 2000, label: 'tenant', rangeText }),
+        'acme has 1,200 of 2,000 jobs (60%) in the last 24 hours, ahead of 1 other value.'
+    );
+    assert.equal(
+        breakdownSummary({ rows: [{ value: null, total: 5 }], total: 5, label: 'tenant', rangeText }),
+        '5 jobs were recorded in the last 24 hours, none with a value for tenant.'
+    );
+});
+
+import { rangeOptions, fieldLabel, runTimeText, historyNotes } from '../../src/utils/jobHistory.js';
+import { rangeWords } from '../services/queue/historyEvents.js';
+
+test('history: ranges never go past the days a queue keeps', () => {
+    assert.deepEqual(rangeOptions(1).map((o) => o.hours), [1, 24]);
+    assert.deepEqual(rangeOptions(7).map((o) => o.hours), [1, 24, 168]);
+    assert.deepEqual(rangeOptions(90).map((o) => o.hours), [1, 24, 168, 720, 2160]);
+    assert.equal(rangeWords(1), 'in the last hour');
+    assert.equal(rangeWords(24), 'in the last 24 hours');
+    assert.equal(rangeWords(168), 'in the last 7 days');
+    assert.equal(fieldLabel('@name'), 'Job name');
+    assert.equal(fieldLabel('customer.id'), 'customer.id');
+});
+
+test('history: run time reads the way people say it', () => {
+    assert.equal(runTimeText(null), '-');
+    assert.equal(runTimeText(40.4), '40 ms');
+    assert.equal(runTimeText(2400), '2.4s');
+    assert.equal(runTimeText(45000), '45s');
+    assert.equal(runTimeText(190000), '3m 10s');
+    assert.equal(runTimeText(7200000), '2h');
+});
+
+test('history: the small print says what the numbers leave out', () => {
+    const clean = historyNotes({ status: {}, totals: { unread: 0, gone: 0 }, truncated: false, fields: ['tenant', '@name'] });
+    assert.deepEqual(clean, []);
+    const notes = historyNotes({
+        status: { lastError: 'ECONNREFUSED', gapAt: Date.UTC(2026, 10, 29, 10, 0) },
+        totals: { unread: 1, gone: 3 }, truncated: true, fields: ['@name'],
+    });
+    assert.equal(notes.length, 6);
+    assert.match(notes[0], /last read failed: ECONNREFUSED/);
+    assert.match(notes[1], /dropped some events/);
+    assert.match(notes[2], /^1 job was removed from Redis before the dashboard could read its data, so it has no value\.$/);
+    assert.match(notes[3], /^3 jobs left Redis/);
+    assert.match(notes[5], /Add columns/);
 });

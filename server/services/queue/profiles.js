@@ -7,6 +7,7 @@
 //   @data  a SHA-1 of the whole serialized `data`, so jobs with identical
 //          payloads group together as duplicates
 import { NESTED_NOISE_KEYS } from './payload.js';
+import { normalizeHistoryDays, MAX_HISTORY_DAYS } from './historyEvents.js';
 
 export const SPECIAL_PATHS = ['@name', '@data'];
 
@@ -95,6 +96,11 @@ export function normalizeProfile(input) {
         return { error: `columns entry "${badColumn}" is not a field path (use letters, digits, _ - $ and dots)` };
     }
     profile.columns = columns;
+
+    // Days of saved job history for this queue. 0 = nothing is saved.
+    const historyDays = normalizeHistoryDays(input.historyDays);
+    if (historyDays === null) return { error: `historyDays must be a whole number from 0 to ${MAX_HISTORY_DAYS}` };
+    profile.historyDays = historyDays;
 
     return { profile };
 }

@@ -29,6 +29,7 @@ import { authMiddleware } from './middleware/auth.js';
 import db from './config/database.js';
 import alertService from './services/AlertService.js';
 import metricsService from './services/MetricsService.js';
+import jobHistory from './services/JobHistory.js';
 import connectionManager from './services/ConnectionManager.js';
 import queueManager from './services/QueueManager.js';
 import * as sessionManager from './sessionManager.js';
@@ -171,6 +172,7 @@ export function startBackgroundServices({ log = true } = {}) {
     sessionCleanupTimer.unref?.();
     alertService.startMonitoring();
     metricsService.start();
+    jobHistory.start();
     if (log) console.log('🔔 Alert monitoring and 📈 metrics sampler started');
 }
 
@@ -178,6 +180,7 @@ export function startBackgroundServices({ log = true } = {}) {
 export async function stopBackgroundServices({ closeDb = true } = {}) {
     alertService.stopMonitoring();
     metricsService.stop();
+    jobHistory.stop();
     if (sessionCleanupTimer) clearInterval(sessionCleanupTimer);
     sessionCleanupTimer = null;
     started = false;

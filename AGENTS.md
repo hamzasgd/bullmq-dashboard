@@ -25,7 +25,7 @@ Express app at any path.
 | Dev (API + UI with reload) | `npm run dev` |
 
 - Node 20+. ES modules everywhere (`"type": "module"`), explicit `.js` in imports.
-- `server/test/redis.test.js` and `server/test/mcp.redis.test.js` need a Redis at
+- `server/test/redis.test.js`, `mcp.redis.test.js` and `history.redis.test.js` need a Redis at
   `REDIS_TEST_URL` (default `redis://127.0.0.1:6379/15`); they skip when there is none.
 - Tests set `DB_PATH` to a temp file. Never let a test open `data/config.db`.
 - There is no linter. Match the style of the file you are in (4 spaces in `server/`).
@@ -43,6 +43,8 @@ server/
   routes/             thin HTTP handlers
   services/           QueueManager (mixes in services/queue/*), metrics, SLOs, alerts
   services/queue/     one file per feature; pure helpers have no I/O
+  services/JobHistory.js  saved job history: follows each enabled queue's events
+                      stream and keeps one row per job (read-only on Redis)
   mcp/                the AI-agent endpoint: protocol.js, tools.js, redact.js
   test/               node:test files
 src/                  React UI (components/, utils/, styles/index.css)
@@ -82,6 +84,11 @@ data/                 local SQLite + secrets. NEVER commit, never print.
     read from job data comes from a path a person picked for that queue (the
     queue profile, `services/queue/profiles.js`). Presets are fine when they are
     a choice; a column, filter or label forced on every queue is not.
+12. **Job history saves little, and only what was picked.** `JobHistory.js` stores
+    the id, name, times, result and the fields in the queue profile's `columns`.
+    Never the whole payload, and error text only after `normalizeFailureReason`.
+    It must stay read-only on the user's Redis (no
+    consumer groups, no acks), and off unless `historyDays > 0` for the queue.
 
 ## The MCP endpoint (`server/mcp/`)
 
